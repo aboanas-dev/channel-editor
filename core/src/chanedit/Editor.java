@@ -24,6 +24,10 @@ public final class Editor {
 
     private SunplusDk sunplus;
     private SdxFile sdx;
+    private ChlFile chl;
+    private SqliteFile sql;
+    /** Set by the app: opens SQLite files with the platform engine. */
+    public static SqliteFile.Factory sqliteFactory;
     private String formatName;
 
     public String getFormatName() { return formatName; }
@@ -33,6 +37,12 @@ public final class Editor {
         if (SunplusDk.looksLike(data)) {
             e.sunplus = SunplusDk.parse(data);
             e.formatName = "Sunplus DK (" + e.sunplus.typeName() + ")";
+        } else if (SqliteFile.looksLike(data)) {
+            e.sql = SqliteFile.parse(data, sqliteFactory);
+            e.formatName = "SQLite (program_table)";
+        } else if (ChlFile.looksLike(data)) {
+            e.chl = ChlFile.parse(data);
+            e.formatName = "CHL (JSON list)";
         } else if (SdxFile.looksLike(data)) {
             e.sdx = SdxFile.parse(data);
             e.formatName = "GTMedia/GX SDX";
@@ -45,8 +55,22 @@ public final class Editor {
     /** True when favourite flags are readable for this format (Sunplus). */
     public boolean supportsFavourites() { return sunplus != null; }
 
+    private List<SqliteFile.Prog> sqlAll() {
+        List<SqliteFile.Prog> l = new ArrayList<>(sql.tv);
+        l.addAll(sql.radio);
+        return l;
+    }
+
+    private List<ChlFile.Ch> chlAll() {
+        List<ChlFile.Ch> l = new ArrayList<>(chl.tv);
+        l.addAll(chl.radio);
+        return l;
+    }
+
     public int channelCount() {
         if (sunplus != null) return sunplus.channels.size();
+        if (chl != null) return chl.tv.size() + chl.radio.size();
+        if (sql != null) return sql.tv.size() + sql.radio.size();
         return sdx.tvPrograms.size() + sdx.radioPrograms.size();
     }
 
@@ -62,6 +86,30 @@ public final class Editor {
                     public boolean isFavourite() { return c.favGroup != 0; }
                     public int getFavGroup() { return c.favGroup; }
                     public void setFavGroup(int m) { c.setFavGroup(m); }
+                });
+            }
+        } else if (sql != null) {
+            for (final SqliteFile.Prog c : sqlAll()) {
+                out.add(new ChannelView() {
+                    public String getName() { return c.name.trim(); }
+                    public void setName(String n) { c.setName(n); }
+                    public String getKind() { return c.radio ? "Radio" : "TV"; }
+                    public boolean isScrambled() { return c.locked; }
+                    public boolean isFavourite() { return c.fav; }
+                    public int getFavGroup() { return -1; }
+                    public void setFavGroup(int m) { }
+                });
+            }
+        } else if (chl != null) {
+            for (final ChlFile.Ch c : chlAll()) {
+                out.add(new ChannelView() {
+                    public String getName() { return c.name.trim(); }
+                    public void setName(String n) { c.setName(n); }
+                    public String getKind() { return c.radio ? "Radio" : "TV"; }
+                    public boolean isScrambled() { return c.scrambled() || c.locked(); }
+                    public boolean isFavourite() { return chl.isFavourite(c); }
+                    public int getFavGroup() { return -1; }
+                    public void setFavGroup(int m) { }
                 });
             }
         } else {
@@ -92,6 +140,10 @@ public final class Editor {
         java.util.List<String> out = new ArrayList<>();
         if (sunplus != null) {
             for (SunplusDk.Satellite s : sunplus.satellites) out.add(s.name);
+        } else if (sql != null) {
+            for (SqliteFile.Sat s : sql.sats) out.add(s.name.trim());
+        } else if (chl != null) {
+            out.addAll(chl.satNames);
         } else {
             for (java.util.Map<String, Object> s : sdx.satellites) {
                 out.add(Json.str(s, "SatName", "").trim());
@@ -114,6 +166,8 @@ public final class Editor {
             sunplus.satellites.get(i).setName(n);
             return sunplus.satellites.get(i).name;
         }
+        if (sql != null) { sql.setSatelliteName(i, n); return n; }
+        if (chl != null) { chl.setSatelliteName(i, n); return n; }
         sdx.satellites.get(i).put("SatName", n);
         return n;
     }
@@ -138,6 +192,8 @@ public final class Editor {
             }
             return -1;
         }
+        if (sql != null) return sql.satelliteIndexOf(sqlAll().get(flatIndex));
+        if (chl != null) return chl.satelliteOf(chlAll().get(flatIndex));
         int tv = sdx.tvPrograms.size();
         java.util.Map<String, Object> p = flatIndex < tv
                 ? sdx.tvPrograms.get(flatIndex) : sdx.radioPrograms.get(flatIndex - tv);
@@ -163,6 +219,17 @@ public final class Editor {
                         Categories.rank(Categories.detect(b.name)));
             });
             // List.sort is stable: original order kept inside each category
+        } else if (sql != null) {
+            java.util.Comparator<SqliteFile.Prog> cmp = (a, b) -> Integer.compare(Categories.rank(Categories.detect(a.name.trim())),
+                    Categories.rank(Categories.detect(b.name.trim())));
+            sql.tv.sort(cmp);
+            sql.radio.sort(cmp);
+            sql.markReordered();
+        } else if (chl != null) {
+            java.util.Comparator<ChlFile.Ch> cmp = (a, b) -> Integer.compare(Categories.rank(Categories.detect(a.name.trim())),
+                    Categories.rank(Categories.detect(b.name.trim())));
+            chl.tv.sort(cmp);
+            chl.radio.sort(cmp);
         } else {
             sdx.tvPrograms.sort((a, b) -> Integer.compare(
                     Categories.rank(Categories.detect(sdx.name(a))),
@@ -185,6 +252,18 @@ public final class Editor {
             sunplus.channels.add(to, sunplus.channels.remove(from));
             return true;
         }
+        if (sql != null) {
+            int ntv = sql.tv.size();
+            if ((from < ntv) != (to < ntv)) return false;
+            if (from < ntv) sql.move(false, from, to); else sql.move(true, from - ntv, to - ntv);
+            return true;
+        }
+        if (chl != null) {
+            int ntv = chl.tv.size();
+            if ((from < ntv) != (to < ntv)) return false;
+            if (from < ntv) chl.move(false, from, to); else chl.move(true, from - ntv, to - ntv);
+            return true;
+        }
         int tv = sdx.tvPrograms.size();
         if ((from < tv) != (to < tv)) return false;
         List<java.util.Map<String, Object>> l = from < tv ? sdx.tvPrograms : sdx.radioPrograms;
@@ -197,6 +276,10 @@ public final class Editor {
     public void deleteChannel(int index) {
         if (sunplus != null) {
             sunplus.channels.remove(index);
+        } else if (sql != null) {
+            sql.delete(sqlAll().get(index));
+        } else if (chl != null) {
+            chl.delete(chlAll().get(index));
         } else {
             int tv = sdx.tvPrograms.size();
             if (index < tv) sdx.tvPrograms.remove(index);
@@ -207,6 +290,14 @@ public final class Editor {
     /** Deletes channels whose names look like tests/placeholders. Returns how many were removed. */
     public int deleteTestChannels() {
         int removed = 0;
+        if (sql != null) {
+            for (SqliteFile.Prog c : sqlAll()) if (Cleanup.looksLikeTestChannel(c.name)) { sql.delete(c); removed++; }
+            return removed;
+        }
+        if (chl != null) {
+            for (ChlFile.Ch c : chlAll()) if (Cleanup.looksLikeTestChannel(c.name)) { chl.delete(c); removed++; }
+            return removed;
+        }
         if (sunplus != null) {
             for (Iterator<SunplusDk.Channel> it = sunplus.channels.iterator(); it.hasNext();) {
                 if (Cleanup.looksLikeTestChannel(it.next().name)) { it.remove(); removed++; }
@@ -350,6 +441,8 @@ public final class Editor {
 
     public byte[] save() {
         if (sunplus != null) return sunplus.write();
+        if (sql != null) return sql.write();
+        if (chl != null) return chl.write();
         return sdx.write();
     }
 }

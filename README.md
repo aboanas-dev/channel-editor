@@ -20,7 +20,7 @@ An Android app for editing satellite receiver channel files: Arabizing channel n
 
 ### ما يفعله التطبيق
 
-- يفتح ملفات قنوات أجهزة الاستقبال ويعدّلها ثم يحفظها بنفس بنية الملف الأصلي (Sunplus Dk، ملف `db15` بصيغة `.bin`، وكذلك ملفات `.sdx`).
+- يفتح ملفات قنوات أجهزة الاستقبال ويعدّلها ثم يحفظها بنفس بنية الملف الأصلي: ملفات Sunplus Dk `db15` بصيغة `.bin` (يكتشف تخطيط الملف من طوله)، وملفات `.sdx`، وقوائم القنوات `.chl`، وقواعد بيانات SQLite (`program_table`).
 - **تعريب أسماء القنوات**: قاموس كلمات عربية (الرسالة، طيبة، الصعيد، السعيدة، العيلة، وسط البلد…)، وقراءة الأرقام الإنجليزية داخل الكلمة كحروف عربية (3 = ع، 7 = ح، 5 = خ، 2 = ء، 6 = ط، 9 = ص)، ونهاية الاسم بالة (ة) في مواضعها.
 - **كشيدة** مضبوطة لملء فراغ الاسم حتى 40 حرفا كحد أقصى، بدون كشيدة زائدة في آخر الاسم.
 - **علامة HD**: تبقى بعد الاسم بعد التعريب، وبأشكال تختارها من قائمة: `HD` (الافتراضي)، `[HD]`، `(HD)`، `*HD*`.
@@ -74,7 +74,7 @@ Developed by Abo Anas — WhatsApp: [+201555619244](https://wa.me/201555619244)
 
 ### What it does
 
-- Opens satellite receiver channel files, edits them, and writes them back with the same file structure (Sunplus Dk `db15` `.bin` files, and `.sdx` files).
+- Opens satellite receiver channel files, edits them, and writes them back with the same file structure: Sunplus Dk `db15` `.bin` files (the layout is detected from the file length), `.sdx` files, `.chl` channel lists, and SQLite channel databases (`program_table`).
 - **Arabizes channel names**: an Arabic word dictionary (الرسالة، طيبة، الصعيد، السعيدة، العيلة، وسط البلد…), Arabizi digits read as Arabic letters inside words (3 = ع, 7 = ح, 5 = خ, 2 = ء, 6 = ط, 9 = ص), and ة for final -ah/-eh endings.
 - **Kashida** stretching that fills the name up to the 40-character limit, with no trailing tatweel.
 - **HD tag**: kept after the Arabized name, in a style you pick from a list: `HD` (default), `[HD]`, `(HD)`, `*HD*`.

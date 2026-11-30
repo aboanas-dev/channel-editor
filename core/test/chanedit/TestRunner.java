@@ -1,5 +1,6 @@
 package chanedit;
 
+import java.util.ArrayList;
 import java.io.ByteArrayOutputStream;
 import java.util.List;
 
@@ -26,6 +27,9 @@ public final class TestRunner {
         testMove();
         testPreviews();
         testFavGroup();
+        testChl();
+        testSqlitePlan();
+        testVariantLayouts();
         System.out.println();
         Arabizer.USER_STYLE = true;
         check(Arabizer.arabize("MBC 1").arabic.equals("MBC 1"), "style keeps MBC Latin");
@@ -129,7 +133,7 @@ public final class TestRunner {
     }
 
     static void testSunplusRoundTrip() {
-        for (int recSize : new int[]{92, 96, 100}) {
+        for (int recSize : new int[]{92, 96, 100, 104}) {
             byte[] data = buildSunplus(recSize);
             SunplusDk db = SunplusDk.parse(data);
             check(db.recordSize == recSize, "record size detected " + recSize);
@@ -376,5 +380,93 @@ public final class TestRunner {
         check(java.util.Arrays.equals(Editor.open(saved).save(), saved), "resave identical after fav change");
         c2.setFavGroup(0);
         check(!c2.isFavourite(), "fav group can be cleared");
+    }
+
+    static byte[] chlSample() {
+        String t = "{\"Type\":\"index\",\"Ver\":1,\"Sat\":1,\"TP\":1,\"ChTV\":3,\"CHRadio\":1,\"FAV\":1}"
+            + "{\"Type\":\"fav\",\"Index\":0,\"Name\":\"\u0642\u0631\u0627\u0646 \",\"TVChs\":[\"0-1\",\"0-2\"],\"RadioChs\":[\"0-9\"]}"
+            + "{\"Type\":\"sat\",\"Index\":0,\"Name\":\"Nile\",\"Angle\":70,\"Band\":\"KU\"}"
+            + "{\"Type\":\"tp\",\"Index\":0,\"SatIndex\":0,\"Freq\":10730,\"SR\":27500,\"Pol\":\"H\",\"FEC\":\"auto\"}"
+            + ch("TV", 0, 1, "MBC 1") + ch("TV", 1, 2, "Al Jazeera") + ch("TV", 2, 3, "TEST 1") + ch("Radio", 0, 9, "Quran Radio");
+        return t.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    static String ch(String type, int idx, int sid, String name) {
+        return "{\"Type\":\"ch\",\"TVType\":\"" + type + "\",\"Index\":" + idx + ",\"TPIndex\":0,\"SID\":" + sid
+            + ",\"Name\":\"" + name + "\",\"CA\":0,\"Lock\":0,\"Audio\":[{\"PID\":1,\"Lang\":\"eng\"}],\"Sub\":[]}";
+    }
+
+    static void testChl() {
+        byte[] d = chlSample();
+        check(Editor.open(d).getFormatName().startsWith("CHL"), "chl detected");
+        check(java.util.Arrays.equals(Editor.open(d).save(), d), "chl untouched resave is byte-identical");
+        Editor e = Editor.open(d);
+        check(e.channelCount() == 4 && e.channels().get(0).getName().equals("MBC 1") && e.channels().get(0).isFavourite(), "chl channels and favourites read");
+        e.channels().get(0).setName("\u0627\u0645 \u0628\u064a \u0633\u064a 1");
+        e.deleteChannel(2);
+        e.moveChannel(1, 0);
+        byte[] o = e.save();
+        String s = new String(o, java.nio.charset.StandardCharsets.UTF_8);
+        Editor r = Editor.open(o);
+        check(r.channelCount() == 3 && r.channels().get(0).getName().equals("Al Jazeera"), "chl delete + move");
+        check(s.contains("\"ChTV\":2,\"CHRadio\":1") && !s.contains("\"SID\":3"), "chl index counts updated");
+        check(s.contains("\"Index\":1,\"TPIndex\":0,\"SID\":1") && s.contains("\"TVChs\":[\"0-1\",\"0-2\"]"), "chl indices renumbered, favs kept");
+        e = Editor.open(d); e.deleteChannel(1);
+        check(new String(e.save(), java.nio.charset.StandardCharsets.UTF_8).contains("\"TVChs\":[\"0-1\"]"), "chl delete removes favourite reference");
+        check(java.util.Arrays.equals(Editor.open(o).save(), o), "chl edited file re-saves identically");
+    }
+
+    static void testVariantLayouts() {
+        // record with name at offset 0 and kind at 41 (Combo-style), sat 32, tp 36, record 112
+        int S = 32, T = 36, R = 112;
+        byte[] d = new byte[24 + S + T + 2 * R];
+        d[0] = 'd'; d[1] = 'b'; d[2] = '1'; d[3] = '5';
+        SunplusDk.putU32(d, 8, 1); SunplusDk.putU32(d, 12, 1); SunplusDk.putU32(d, 16, 1); SunplusDk.putU32(d, 20, 1);
+        int b = 24 + S + T;
+        byte[] n1 = "Al-Majd3".getBytes(), n2 = "Quran Radio".getBytes();
+        System.arraycopy(n1, 0, d, b, n1.length); d[b + 41] = 1;
+        System.arraycopy(n2, 0, d, b + R, n2.length); d[b + R + 41] = 2;
+        SunplusDk db = SunplusDk.parse(d);
+        check(db.channels.size() == 2 && db.channels.get(0).name.equals("Al-Majd3") && db.channels.get(1).isRadio(), "variant sat32/tp36/rec112 name at 0");
+        db.channels.get(0).setName("MBC 1");
+        byte[] o = db.write();
+        check(o.length == d.length && SunplusDk.parse(o).channels.get(0).name.equals("MBC 1"), "variant rename keeps size");
+        check(java.util.Arrays.equals(SunplusDk.parse(d).write(), d), "variant resave identical");
+    }
+
+    static void testSqlitePlan() {
+        final List<String> ran = new ArrayList<>();
+        byte[] fake = new byte[200];
+        byte[] m = "SQLite format 3\0".getBytes();
+        System.arraycopy(m, 0, fake, 0, m.length);
+        Editor.sqliteFactory = d -> new SqliteFile.Backend() {
+            public List<String[]> query(String q) {
+                List<String[]> r = new ArrayList<>();
+                if (q.contains("sqlite_master")) r.add(new String[]{"1"});
+                else if (q.contains("FROM satellite_table")) r.add(new String[]{"2", "Nile"});
+                else if (q.contains("fav_prog_table")) r.add(new String[]{"11"});
+                else if (q.contains("sat_program_mapping")) r.add(new String[]{"11", "2"});
+                else if (q.contains("FROM program_table")) {
+                    r.add(new String[]{"11", "MBC 1", "0", "5", "0"});
+                    r.add(new String[]{"12", "Al Jazeera", "0", "9", "0"});
+                    r.add(new String[]{"13", "TEST 1", "0", "20", "0"});
+                    r.add(new String[]{"14", "Radio", "1", "30", "0"});
+                }
+                return r;
+            }
+            public byte[] applyAndDump(List<String> st) { ran.addAll(st); return new byte[]{1}; }
+        };
+        Editor e = Editor.open(fake);
+        check(e.channelCount() == 4 && e.channels().get(0).isFavourite() && e.satelliteOfChannel(0) == 0, "sqlite channels, favourites, satellite read");
+        check(java.util.Arrays.equals(e.save(), fake) && ran.isEmpty(), "sqlite untouched save returns original bytes");
+        e.channels().get(0).setName("O'Neil");
+        e.moveChannel(0, 1);
+        e.deleteChannel(2);
+        e.save();
+        String all = String.join("|", ran);
+        check(all.contains("SET name='O''Neil' WHERE id=11"), "sqlite rename is quoted safely");
+        check(all.contains("SET disp_order=5 WHERE id=12") && all.contains("SET disp_order=9 WHERE id=11"), "sqlite reorder reuses the existing order slots");
+        check(all.contains("DELETE FROM fav_prog_table WHERE prog_id=13") && all.contains("DELETE FROM program_table WHERE id=13"), "sqlite delete cleans dependent tables");
+        Editor.sqliteFactory = null;
     }
 }

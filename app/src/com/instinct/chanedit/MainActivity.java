@@ -87,6 +87,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Editor.sqliteFactory = AndroidSql.factory(getCacheDir());
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         dark = getSharedPreferences("ui", 0).getBoolean("dark", false);
         Categories.setOrderFromString(getSharedPreferences("ui", 0).getString("catOrder", null));
@@ -241,7 +242,7 @@ public class MainActivity extends Activity {
         TextView wt = text("محرر قنوات الريسيفر", 22, cText, true);
         wt.setGravity(Gravity.CENTER);
         welcome.addView(wt);
-        TextView ver = text("✦  الإصدار 18", 12, cAccent, true);
+        TextView ver = text("✦  الإصدار 21", 12, cAccent, true);
         ver.setGravity(Gravity.CENTER);
         ver.setPadding(dp(14), dp(5), dp(14), dp(5));
         round(ver, cChip, dp(14), 0);
@@ -268,7 +269,7 @@ public class MainActivity extends Activity {
         dt.setGravity(Gravity.CENTER);
         dt.setPadding(0, dp(6), 0, dp(2));
         drop.addView(dt);
-        TextView ds = text("يدعم ملفات Sunplus (bin / db) وGTMedia/GX (sdx)", 11, cDim, false);
+        TextView ds = text("يدعم ملفات Sunplus (bin / db) وGTMedia/GX (sdx) وchl وSQLite", 11, cDim, false);
         ds.setGravity(Gravity.CENTER);
         drop.addView(ds);
         drop.setOnClickListener(v -> pickOpen());
@@ -633,7 +634,7 @@ public class MainActivity extends Activity {
         Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("application/octet-stream");
-        i.putExtra(Intent.EXTRA_TITLE, "channels_edited.bin");
+        i.putExtra(Intent.EXTRA_TITLE, (editor.getFormatName().startsWith("CHL") ? "channels_edited.chl" : "channels_edited.bin"));
         startActivityForResult(i, REQ_SAVE);
     }
 
