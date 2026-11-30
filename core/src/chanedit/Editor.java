@@ -1,0 +1,355 @@
+package chanedit;
+
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+
+/**
+ * Unified facade over the supported receiver formats.
+ * Detects the format, exposes a common channel view, and applies the
+ * edit operations (rename/arabize/delete) the app offers.
+ */
+public final class Editor {
+
+    public interface ChannelView {
+        String getName();
+        void setName(String name);
+        String getKind();   // "TV" / "Radio"
+        boolean isScrambled();
+        boolean isFavourite();
+        /** Favourite-group bitmask (Sunplus), or -1 when the format does not expose it. */
+        int getFavGroup();
+        void setFavGroup(int mask);
+    }
+
+    private SunplusDk sunplus;
+    private SdxFile sdx;
+    private String formatName;
+
+    public String getFormatName() { return formatName; }
+
+    public static Editor open(byte[] data) {
+        Editor e = new Editor();
+        if (SunplusDk.looksLike(data)) {
+            e.sunplus = SunplusDk.parse(data);
+            e.formatName = "Sunplus DK (" + e.sunplus.typeName() + ")";
+        } else if (SdxFile.looksLike(data)) {
+            e.sdx = SdxFile.parse(data);
+            e.formatName = "GTMedia/GX SDX";
+        } else {
+            throw new IllegalArgumentException("Unsupported file: no Sunplus db15 magic and no SDX JSON stream found");
+        }
+        return e;
+    }
+
+    /** True when favourite flags are readable for this format (Sunplus). */
+    public boolean supportsFavourites() { return sunplus != null; }
+
+    public int channelCount() {
+        if (sunplus != null) return sunplus.channels.size();
+        return sdx.tvPrograms.size() + sdx.radioPrograms.size();
+    }
+
+    public List<ChannelView> channels() {
+        List<ChannelView> out = new ArrayList<>();
+        if (sunplus != null) {
+            for (final SunplusDk.Channel c : sunplus.channels) {
+                out.add(new ChannelView() {
+                    public String getName() { return c.name; }
+                    public void setName(String n) { c.setName(n); }
+                    public String getKind() { return c.isRadio() ? "Radio" : "TV"; }
+                    public boolean isScrambled() { return c.scrambled; }
+                    public boolean isFavourite() { return c.favGroup != 0; }
+                    public int getFavGroup() { return c.favGroup; }
+                    public void setFavGroup(int m) { c.setFavGroup(m); }
+                });
+            }
+        } else {
+            for (final java.util.Map<String, Object> p : sdx.tvPrograms) {
+                out.add(sdxView(p, "TV"));
+            }
+            for (final java.util.Map<String, Object> p : sdx.radioPrograms) {
+                out.add(sdxView(p, "Radio"));
+            }
+        }
+        return out;
+    }
+
+    private ChannelView sdxView(final java.util.Map<String, Object> p, final String kind) {
+        return new ChannelView() {
+            public String getName() { return sdx.name(p); }
+            public void setName(String n) { sdx.setName(p, n); }
+            public String getKind() { return kind; }
+            public boolean isScrambled() { return sdx.isLocked(p); }
+            public boolean isFavourite() { return false; }
+            public int getFavGroup() { return -1; }
+            public void setFavGroup(int m) { }
+        };
+    }
+
+    /** Satellite names in file order (for browse-by-satellite). */
+    public java.util.List<String> satelliteNames() {
+        java.util.List<String> out = new ArrayList<>();
+        if (sunplus != null) {
+            for (SunplusDk.Satellite s : sunplus.satellites) out.add(s.name);
+        } else {
+            for (java.util.Map<String, Object> s : sdx.satellites) {
+                out.add(Json.str(s, "SatName", "").trim());
+            }
+        }
+        return out;
+    }
+
+    public static final int SAT_NAME_MAX = 18;
+
+    /** Renames satellite i. Names are cut to SAT_NAME_MAX chars (the field holds 20 bytes). */
+    public String setSatelliteName(int i, String name) {
+        String n = name == null ? "" : name.trim();
+        if (Tatweel.hasArabic(n)) n = Tatweel.strip(n).trim();
+        if (n.length() > SAT_NAME_MAX) n = n.substring(0, SAT_NAME_MAX).trim();
+        // kashida to the 18-char limit, never after the last letter
+        if (Tatweel.hasArabic(n)) n = Tatweel.stretch(n, SAT_NAME_MAX);
+        if (n.length() > SAT_NAME_MAX) n = Tatweel.strip(n);
+        if (sunplus != null) {
+            sunplus.satellites.get(i).setName(n);
+            return sunplus.satellites.get(i).name;
+        }
+        sdx.satellites.get(i).put("SatName", n);
+        return n;
+    }
+
+    /** Arabizes Latin satellite names (Nilesat 7W -> نايل سات 7غ). Returns how many changed. */
+    public int arabizeSatellites() {
+        int changed = 0;
+        java.util.List<String> names = satelliteNames();
+        for (int i = 0; i < names.size(); i++) {
+            String ar = SatNames.arabize(names.get(i));
+            if (ar != null) { setSatelliteName(i, ar); changed++; }
+        }
+        return changed;
+    }
+
+    /** Satellite index for the channel at the given flat index, or -1 when unknown. */
+    public int satelliteOfChannel(int flatIndex) {
+        if (sunplus != null) {
+            SunplusDk.Channel c = sunplus.channels.get(flatIndex);
+            if (c.transponderIndex >= 0 && c.transponderIndex < sunplus.transponders.size()) {
+                return sunplus.transponders.get(c.transponderIndex).satelliteIndex;
+            }
+            return -1;
+        }
+        int tv = sdx.tvPrograms.size();
+        java.util.Map<String, Object> p = flatIndex < tv
+                ? sdx.tvPrograms.get(flatIndex) : sdx.radioPrograms.get(flatIndex - tv);
+        int tpIndex = Json.num(Json.obj(Json.obj(p, "stProgNo"), "unShort"), "sHi16", -1);
+        for (java.util.Map<String, Object> t : sdx.transponders) {
+            if (Json.num(Json.obj(t, "stFlag"), "TPIndex", -1) == tpIndex) {
+                return Json.num(Json.obj(t, "stFlag"), "SatIndex", -1);
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Stable-sort channels by category (Quran/News/Sports/Kids/Movies/Series/Music/Variety).
+     * TV and radio blocks stay separate (the file layout stores all TV before all radio),
+     * and each channel's favourite-group byte rides along untouched.
+     */
+    public void sortByCategory() {
+        if (sunplus != null) {
+            sunplus.channels.sort((a, b) -> {
+                if (a.kind != b.kind) return a.kind - b.kind; // TV block before radio block
+                return Integer.compare(Categories.rank(Categories.detect(a.name)),
+                        Categories.rank(Categories.detect(b.name)));
+            });
+            // List.sort is stable: original order kept inside each category
+        } else {
+            sdx.tvPrograms.sort((a, b) -> Integer.compare(
+                    Categories.rank(Categories.detect(sdx.name(a))),
+                    Categories.rank(Categories.detect(sdx.name(b)))));
+            sdx.radioPrograms.sort((a, b) -> Integer.compare(
+                    Categories.rank(Categories.detect(sdx.name(a))),
+                    Categories.rank(Categories.detect(sdx.name(b)))));
+        }
+    }
+
+    /**
+     * Manual ordering: moves the channel at flat index {@code from} so it takes the place of
+     * the one at {@code to} (others shift by one). TV and radio stay in their own blocks:
+     * returns false and changes nothing when the two are of different kinds or out of range.
+     */
+    public boolean moveChannel(int from, int to) {
+        if (from == to || from < 0 || to < 0 || from >= channelCount() || to >= channelCount()) return false;
+        if (sunplus != null) {
+            if (sunplus.channels.get(from).kind != sunplus.channels.get(to).kind) return false;
+            sunplus.channels.add(to, sunplus.channels.remove(from));
+            return true;
+        }
+        int tv = sdx.tvPrograms.size();
+        if ((from < tv) != (to < tv)) return false;
+        List<java.util.Map<String, Object>> l = from < tv ? sdx.tvPrograms : sdx.radioPrograms;
+        int off = from < tv ? 0 : tv;
+        l.add(to - off, l.remove(from - off));
+        return true;
+    }
+
+    /** Deletes the channel at the given flat index (TV channels first, then radio). */
+    public void deleteChannel(int index) {
+        if (sunplus != null) {
+            sunplus.channels.remove(index);
+        } else {
+            int tv = sdx.tvPrograms.size();
+            if (index < tv) sdx.tvPrograms.remove(index);
+            else sdx.radioPrograms.remove(index - tv);
+        }
+    }
+
+    /** Deletes channels whose names look like tests/placeholders. Returns how many were removed. */
+    public int deleteTestChannels() {
+        int removed = 0;
+        if (sunplus != null) {
+            for (Iterator<SunplusDk.Channel> it = sunplus.channels.iterator(); it.hasNext();) {
+                if (Cleanup.looksLikeTestChannel(it.next().name)) { it.remove(); removed++; }
+            }
+        } else {
+            for (Iterator<java.util.Map<String, Object>> it = sdx.tvPrograms.iterator(); it.hasNext();) {
+                if (Cleanup.looksLikeTestChannel(sdx.name(it.next()))) { it.remove(); removed++; }
+            }
+            for (Iterator<java.util.Map<String, Object>> it = sdx.radioPrograms.iterator(); it.hasNext();) {
+                if (Cleanup.looksLikeTestChannel(sdx.name(it.next()))) { it.remove(); removed++; }
+            }
+        }
+        return removed;
+    }
+
+
+    // ---------------- previews (nothing changes until applied) ----------------
+
+    /** A proposed rename of one channel (flat index). */
+    public static final class Change {
+        public final int index;
+        public final String oldName, newName;
+        /** false = rule-based guess (shown unticked by default). */
+        public final boolean confident;
+        public Change(int i, String o, String n) { this(i, o, n, true); }
+        public Change(int i, String o, String n, boolean c) { index = i; oldName = o; newName = n; confident = c; }
+    }
+
+    /** What arabizeNames(includeTransliteration) would rename, without changing anything. */
+    public List<Change> previewArabize(boolean includeTransliteration) {
+        List<Change> out = new ArrayList<>();
+        List<ChannelView> all = channels();
+        for (int i = 0; i < all.size(); i++) {
+            String old = all.get(i).getName();
+            Arabizer.Result r = Arabizer.arabize(old);
+            if (r.arabic != null && (r.method == Arabizer.Method.DICTIONARY || r.method == Arabizer.Method.WORDS
+                    || (includeTransliteration && r.method == Arabizer.Method.TRANSLITERATION))) {
+                out.add(new Change(i, old, Tatweel.stretch(r.arabic), r.confident));
+            }
+        }
+        return out;
+    }
+
+    /** What stretchArabicNames would change. */
+    public List<Change> previewStretch() {
+        List<Change> out = new ArrayList<>();
+        List<ChannelView> all = channels();
+        for (int i = 0; i < all.size(); i++) {
+            String n = all.get(i).getName();
+            if (Tatweel.hasArabic(n) && n.indexOf(Tatweel.TATWEEL) < 0) {
+                String st = Tatweel.stretch(n);
+                if (!st.equals(n)) out.add(new Change(i, n, st));
+            }
+        }
+        return out;
+    }
+
+    /** Applies the given renames (indices must come from a preview of the current state). */
+    public int applyChanges(List<Change> changes) {
+        List<ChannelView> all = channels();
+        int n = 0;
+        for (Change c : changes) {
+            if (c.index >= 0 && c.index < all.size()) { all.get(c.index).setName(c.newName); n++; }
+        }
+        return n;
+    }
+
+    /** Flat indices of channels that look like tests/placeholders. */
+    public List<Integer> findTestChannels() {
+        List<Integer> out = new ArrayList<>();
+        List<ChannelView> all = channels();
+        for (int i = 0; i < all.size(); i++) if (Cleanup.looksLikeTestChannel(all.get(i).getName())) out.add(i);
+        return out;
+    }
+
+    /** Deletes channels by flat index (any order). */
+    public int deleteChannels(java.util.Collection<Integer> indices) {
+        List<Integer> sorted = new ArrayList<>(new java.util.TreeSet<Integer>(indices));
+        java.util.Collections.reverse(sorted);
+        for (int i : sorted) deleteChannel(i);
+        return sorted.size();
+    }
+
+    /** Channel count per category in Categories.ORDER order (TV channels only; radio stays last). */
+    public int[] categoryCounts() {
+        int[] cnt = new int[Categories.ORDER.length];
+        for (ChannelView c : channels()) {
+            if ("Radio".equals(c.getKind())) continue;
+            int k = Categories.rank(Categories.detect(c.getName()));
+            if (k >= 0 && k < cnt.length) cnt[k]++;
+        }
+        return cnt;
+    }
+
+    /** Arabizes channel names: curated dictionary + word-level renderings (both safe). */
+    public int arabizeNames() {
+        return arabizeNames(false);
+    }
+
+    /**
+     * Arabizes channel names. Dictionary and word-level renderings always apply; with
+     * includeTransliteration, unknown names get a rough Latin-to-Arabic transliteration
+     * (approximate - review before saving). Returns how many were renamed.
+     */
+    public int arabizeNames(boolean includeTransliteration) {
+        int changed = 0;
+        for (ChannelView c : channels()) {
+            Arabizer.Result r = Arabizer.arabize(c.getName());
+            if (r.method == Arabizer.Method.DICTIONARY || r.method == Arabizer.Method.WORDS
+                    || (includeTransliteration && r.method == Arabizer.Method.TRANSLITERATION)) {
+                if (r.arabic != null) {
+                    // arabized names get tatweel/kashida stretching to a uniform length,
+                    // matching the style of ready-made channel lists
+                    c.setName(Tatweel.stretch(r.arabic));
+                    changed++;
+                }
+            }
+        }
+        return changed;
+    }
+
+    /**
+     * Stretches Arabic names that have no tatweel yet to a uniform length.
+     * Already-stretched names are left untouched (their manual style is preserved).
+     * Returns how many were changed.
+     */
+    public int stretchArabicNames() {
+        int changed = 0;
+        for (ChannelView c : channels()) {
+            String n = c.getName();
+            if (Tatweel.hasArabic(n) && n.indexOf(Tatweel.TATWEEL) < 0) {
+                String s = Tatweel.stretch(n);
+                if (!s.equals(n)) {
+                    c.setName(s);
+                    changed++;
+                }
+            }
+        }
+        return changed;
+    }
+
+    public byte[] save() {
+        if (sunplus != null) return sunplus.write();
+        return sdx.write();
+    }
+}

@@ -1,0 +1,6 @@
+app/build/
+core/out/
+*.apk
+*.keystore
+debug.keystore
+.DS_Store
