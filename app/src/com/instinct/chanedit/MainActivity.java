@@ -93,7 +93,7 @@ public class MainActivity extends Activity {
     private boolean favOnly = false;
     private int editCount = 0;       // edits since the file was opened (pre-save summary)
     private static final int REQ_CHECK = 3;
-    private static final int VERSION_CODE = 22;
+    private static final int VERSION_CODE = 23;
 
     private static final class Item {
         final int flatIndex;
@@ -271,7 +271,7 @@ public class MainActivity extends Activity {
         TextView wt = text("محرر قنوات الريسيفر", 22, cText, true);
         wt.setGravity(Gravity.CENTER);
         welcome.addView(wt);
-        TextView ver = text("✦  الإصدار 22", 12, cAccent, true);
+        TextView ver = text("✦  الإصدار 23", 12, cAccent, true);
         ver.setGravity(Gravity.CENTER);
         ver.setPadding(dp(14), dp(5), dp(14), dp(5));
         round(ver, cChip, dp(14), 0);

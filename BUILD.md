@@ -20,6 +20,7 @@ Build the APK:
 
 Footer in the app: "Developed by Abo Anas" with a WhatsApp icon.
 
+v23: the optional channel-files list now reads the mirrored manifest in our own repo (aboanas-dev/channel-editor), which keeps only base and files[]; versionCode 23.
 v22: own visual identity (ink/copper/turquoise, chamfered plates, signal-lock motion, wave progress), extra cleanup tools (scrambled, duplicates, adult), sort by name and by satellite, HD/SD/favourite filters, kashida modes with live preview, beautify, move-to-number, pre-save summary, file-type check, and two optional network features: an update check on open (GitHub releases of this repo, prompt + system download) and a manual "bring channel files" button. The app declares INTERNET for those two only; everything else works offline and no data about the user is sent.
 Tests include an arabize coverage test on a real 895-channel file: 884 of 884 Latin names get an Arabic rendering, and the build fails if coverage drops below the recorded baseline.
 Not run on an emulator or tested on a device by the engine author; the user ran earlier builds on his phone.

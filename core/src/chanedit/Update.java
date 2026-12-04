@@ -132,7 +132,7 @@ public final class Update {
     public static final String RELEASES_API =
             "https://api.github.com/repos/aboanas-dev/channel-editor/releases/latest";
     public static final String CHANNEL_MANIFEST =
-            "https://raw.githubusercontent.com/Abdelrahman1144/channel-editor/main/channel-files/manifest.json";
+            "https://raw.githubusercontent.com/aboanas-dev/channel-editor/main/channel-files/manifest.json";
 
     @SuppressWarnings("unchecked")
     private static Map<String, Object> cast(Object o) { return (Map<String, Object>) o; }

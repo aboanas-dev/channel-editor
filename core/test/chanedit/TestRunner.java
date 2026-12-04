@@ -503,6 +503,15 @@ public final class TestRunner {
                 && f.get(0).url.equals("https://raw.invalid/base/starters/a.bin")
                 && f.get(0).size == 100 && f.get(0).sha.equals("abc"), "manifest: file entry read, url joined");
         check(Update.parseChannelManifest("{\"files\":[]}").isEmpty(), "manifest: empty list");
+        // the mirror we host keeps only base and files[]: no control fields at all
+        String mirror = "{\"base\":\"https://raw.githubusercontent.com/aboanas-dev/channel-editor/main/channel-files/\","
+                + "\"updated\":\"2026-12-04\",\"files\":[{\"asset\":\"starters/a.chl\",\"name\":\"a.chl\","
+                + "\"size\":2468478,\"sha256\":\"def\"}]}";
+        List<Update.FeedFile> mf = Update.parseChannelManifest(mirror);
+        check(mf.size() == 1 && mf.get(0).url.equals("https://raw.githubusercontent.com/aboanas-dev/channel-editor/main/channel-files/starters/a.chl")
+                && mf.get(0).size == 2468478, "manifest: mirror shape (base + files only)");
+        check(!Update.CHANNEL_MANIFEST.contains("Abdelrahman1144"), "manifest: our own repo, not another account");
+        check(Update.CHANNEL_MANIFEST.startsWith("https://raw.githubusercontent.com/aboanas-dev/"), "manifest: our own host path");
         check(Update.rawUrl("https://x/", "/a/b") .equals("https://x/a/b"), "manifest: url join trims slashes");
     }
 
