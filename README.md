@@ -8,12 +8,28 @@ An Android app for editing satellite receiver channel files: Arabizing channel n
 
 ## Screenshots
 
-| | | |
-|:--:|:--:|:--:|
-| ![Start screen](docs/screenshots/01-home.jpg)<br>**Start screen**<br>The «الإصدار 23» badge, and one button to pick a channel file | ![File summary](docs/screenshots/02-file-summary.jpg)<br>**File summary**<br>762 TV, 133 radio, 45 favourites, 88 encrypted, 1 satellite, 895 channels | ![Editing tools](docs/screenshots/03-tools-1.jpg)<br>**Editing tools**<br>The first part of the tools list |
-| ![Editing tools, full list](docs/screenshots/04-tools-2.jpg)<br>**Editing tools, full list**<br>Every tool in one scroll | ![Before Arabization](docs/screenshots/05-channels-english.jpg)<br>**Before Arabization**<br>Original English names, with move buttons on every row | ![Smart Arabize](docs/screenshots/06-arabic-dialog-658.jpg)<br>**Smart Arabize**<br>658 names selected in the review dialog |
-| ![Smart Arabize, all](docs/screenshots/07-arabic-dialog-884.jpg)<br>**Smart Arabize, all**<br>884 names selected, the whole file | ![After Arabization](docs/screenshots/08-channels-arabic.jpg)<br>**After Arabization**<br>Arabic names, Arabic categories, and the undo bar | ![Edit channel](docs/screenshots/09-edit-channel.jpg)<br>**Edit channel**<br>Name, favourite lists, save and delete |
-| ![Category picker](docs/screenshots/10-category-picker.jpg)<br>**Category picker**<br>Pick the category for a channel | ![File type check](docs/screenshots/11-file-type.jpg)<br>**File type check**<br>895 channels, Normal DK-OTP, 1 satellite, 148 transponders |  |
+![01-home](docs/screenshots/01-home.jpg)
+
+![02-file-summary](docs/screenshots/02-file-summary.jpg)
+
+![03-tools-1](docs/screenshots/03-tools-1.jpg)
+
+![04-tools-2](docs/screenshots/04-tools-2.jpg)
+
+![05-channels-english](docs/screenshots/05-channels-english.jpg)
+
+![06-arabic-dialog-658](docs/screenshots/06-arabic-dialog-658.jpg)
+
+![07-arabic-dialog-884](docs/screenshots/07-arabic-dialog-884.jpg)
+
+![08-channels-arabic](docs/screenshots/08-channels-arabic.jpg)
+
+![09-edit-channel](docs/screenshots/09-edit-channel.jpg)
+
+![10-category-picker](docs/screenshots/10-category-picker.jpg)
+
+![11-file-type](docs/screenshots/11-file-type.jpg)
+
 ---
 
 ## بالعربي
