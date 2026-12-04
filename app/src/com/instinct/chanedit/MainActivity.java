@@ -14,6 +14,7 @@ import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -24,6 +25,7 @@ import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.view.animation.OvershootInterpolator;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -32,6 +34,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 import chanedit.Arabizer;
+import chanedit.Cleanup;
+import chanedit.FileCheck;
+import chanedit.Shape;
+import chanedit.Update;
 import chanedit.Categories;
 import chanedit.Editor;
 import chanedit.Tatweel;
@@ -52,6 +58,10 @@ public class MainActivity extends Activity {
     private static final int AMBER = Color.parseColor("#F59E0B");
     private static final int RED = Color.parseColor("#EF4444");
     private static final int TEAL = Color.parseColor("#14B8A6");
+    // v22 identity: copper + signal turquoise on ink, sand for the light theme
+    private static final int COPPER = Color.parseColor("#E58A4B");
+    private static final int TURQ = Color.parseColor("#2FD3B5");
+    private static final int CORAL = Color.parseColor("#E5575B");
 
     private Editor editor;
     private final List<Item> shown = new ArrayList<>();
@@ -77,6 +87,13 @@ public class MainActivity extends Activity {
     private String fileName = "";
     private List<String> satNames = new ArrayList<>();
     private final java.util.ArrayDeque<byte[]> undoStack = new java.util.ArrayDeque<>();
+    private SignalRing ring;
+    private TextView undoBtn;
+    private int hdFilter = 0;        // 0 all, 1 HD only, 2 SD only
+    private boolean favOnly = false;
+    private int editCount = 0;       // edits since the file was opened (pre-save summary)
+    private static final int REQ_CHECK = 3;
+    private static final int VERSION_CODE = 22;
 
     private static final class Item {
         final int flatIndex;
@@ -92,21 +109,24 @@ public class MainActivity extends Activity {
         dark = getSharedPreferences("ui", 0).getBoolean("dark", false);
         Categories.setOrderFromString(getSharedPreferences("ui", 0).getString("catOrder", null));
         buildUi();
+        checkUpdateOnOpen();
     }
 
     private void applyColors() {
         if (dark) {
-            cBg = Color.parseColor("#05081F"); cCard = 0xCC141C48; cCardEdge = 0x664F6BD8;
-            cText = Color.parseColor("#F1F5F9"); cDim = Color.parseColor("#9AA8D0");
-            cAccent = Color.parseColor("#7C5CFF"); cAccent2 = Color.parseColor("#4F8DFF");
-            cChip = 0x331E2A66; cChipOn = Color.parseColor("#7C5CFF"); cRow = 0xCC0F1638;
+            cBg = Color.parseColor("#0F1B2D"); cCard = Color.parseColor("#1B2A3E"); cCardEdge = Color.parseColor("#2A3D55");
+            cText = Color.parseColor("#EAF2F8"); cDim = Color.parseColor("#93A6B8");
+            cAccent = Color.parseColor("#E58A4B"); cAccent2 = Color.parseColor("#2FD3B5");
+            cChip = Color.parseColor("#22344A"); cChipOn = Color.parseColor("#E58A4B"); cRow = Color.parseColor("#182739");
         } else {
-            cBg = Color.parseColor("#F3F4FB"); cCard = Color.WHITE; cCardEdge = Color.parseColor("#E4E6F5");
-            cText = Color.parseColor("#1E1B4B"); cDim = Color.parseColor("#6B7280");
-            cAccent = Color.parseColor("#6D28D9"); cAccent2 = Color.parseColor("#4F46E5");
-            cChip = Color.parseColor("#ECEEFB"); cChipOn = Color.parseColor("#6D28D9"); cRow = Color.WHITE;
+            cBg = Color.parseColor("#F4EEE3"); cCard = Color.parseColor("#FFFDF8"); cCardEdge = Color.parseColor("#E0D5C3");
+            cText = Color.parseColor("#17222E"); cDim = Color.parseColor("#5F6F7C");
+            cAccent = Color.parseColor("#C96F33"); cAccent2 = Color.parseColor("#128C79");
+            cChip = Color.parseColor("#EFE7D8"); cChipOn = Color.parseColor("#C96F33"); cRow = Color.parseColor("#FFFDF8");
         }
     }
+
+    private int surface() { return cCard; }
 
     // ------------------------------------------------------------------ UI build
 
@@ -114,8 +134,9 @@ public class MainActivity extends Activity {
         applyColors();
         frame = new FrameLayout(this);
         frame.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        frame.setBackgroundColor(cBg);
-        if (dark) frame.addView(new SpaceView(this), new FrameLayout.LayoutParams(-1, -1));
+        frame.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                dark ? new int[]{0xFF0C1726, 0xFF13233C, 0xFF0C1726}
+                     : new int[]{0xFFF8F2E8, 0xFFF0E6D7, 0xFFF8F2E8}));
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -141,6 +162,7 @@ public class MainActivity extends Activity {
         list.setOnItemLongClickListener((p, v, pos, id) -> {
             if (pos <= 0) return true;
             selectMode = true;
+            v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
             selected.add(shown.get(pos - 1).flatIndex);
             selBar.setVisibility(View.VISIBLE);
             updateSel();
@@ -159,7 +181,7 @@ public class MainActivity extends Activity {
         round(undoBar, Color.parseColor("#1F2937"), dp(14), 0);
         undoText = text("", 14, Color.WHITE, true);
         undoBar.addView(undoText, new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView undoBtn = text("تراجع", 14, Color.parseColor("#A5B4FC"), true);
+        undoBtn = text("تراجع", 14, cAccent2, true);
         undoBtn.setPadding(dp(14), dp(6), dp(14), dp(6));
         undoBtn.setOnClickListener(v -> undo());
         undoBar.addView(undoBtn);
@@ -177,7 +199,9 @@ public class MainActivity extends Activity {
         LinearLayout lc = card();
         lc.setGravity(Gravity.CENTER_HORIZONTAL);
         lc.setPadding(dp(28), dp(24), dp(28), dp(24));
-        lc.addView(new android.widget.ProgressBar(this));
+        WaveBar wave = new WaveBar(this);
+        wave.setColor(cAccent2);
+        lc.addView(wave, new LinearLayout.LayoutParams(dp(140), dp(26)));
         TextView lt = text("جاري تجهيز مساحة العمل...", 15, cText, true);
         lt.setPadding(0, dp(12), 0, dp(2));
         lc.addView(lt);
@@ -185,6 +209,11 @@ public class MainActivity extends Activity {
         loadingBox.addView(lc, new LinearLayout.LayoutParams(-2, -2));
         loadingBox.setVisibility(View.GONE);
         frame.addView(loadingBox, new FrameLayout.LayoutParams(-1, -1));
+
+        // signal-lock overlay: decorative, never takes a touch
+        ring = new SignalRing(this);
+        ring.setColor(cAccent2);
+        frame.addView(ring, new FrameLayout.LayoutParams(-1, -1));
 
         // multi-select bar
         selBar = new LinearLayout(this);
@@ -219,7 +248,7 @@ public class MainActivity extends Activity {
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
         TextView title = text("محرر القنوات", 24, cText, true);
-        if (dark) title.setShadowLayer(dp(8), 0, 0, 0xFF5B8CFF);
+        title.setLetterSpacing(0.03f);
         top.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
         top.addView(iconBtn(dark ? "☀" : "☾", false, v -> toggleTheme()));
         top.addView(iconBtn("📂", false, v -> pickOpen()));
@@ -242,14 +271,14 @@ public class MainActivity extends Activity {
         TextView wt = text("محرر قنوات الريسيفر", 22, cText, true);
         wt.setGravity(Gravity.CENTER);
         welcome.addView(wt);
-        TextView ver = text("✦  الإصدار 21", 12, cAccent, true);
+        TextView ver = text("✦  الإصدار 22", 12, cAccent, true);
         ver.setGravity(Gravity.CENTER);
         ver.setPadding(dp(14), dp(5), dp(14), dp(5));
         round(ver, cChip, dp(14), 0);
         LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(-2, -2);
         vlp.setMargins(0, dp(8), 0, dp(8));
         welcome.addView(ver, vlp);
-        TextView tag = text("تعديل ملفات قنوات الرسيفر بسهولة: تعريب، كشيدة، ترتيب، تنظيف وتعديل أسماء الأقمار، وكل خطوة بتشوف نتيجتها قبل التطبيق.", 13, cDim, false);
+        TextView tag = text("تعريب كامل لكل قنوات الملف، كشيدة وتجميل أسماء، تنظيف وترتيب، وأسماء أقمار، وكل خطوة بتشوف نتيجتها قبل التطبيق. مجاني بالكامل، بدون حساب ولا تفعيل.", 13, cDim, false);
         tag.setGravity(Gravity.CENTER);
         tag.setLineSpacing(dp(2), 1f);
         welcome.addView(tag);
@@ -276,7 +305,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, -2);
         dlp.setMargins(0, dp(16), 0, dp(8));
         welcome.addView(drop, dlp);
-        TextView priv = text("🔒 ملفاتك بتتعالج على موبايلك بس، مبتتبعتش لأي مكان ومبتتحفظ غير لما تحفظها إنت.", 11, cDim, false);
+        TextView priv = text("🔒 ملفاتك بتتعالج على موبايلك بس، ومفيش أي بيانات عنك بتتبعت. النت بيستخدم بس في فحص نسخة جديدة عند الفتح (تقدر تقوله بعدين) وزر تحديث الملفات.", 11, cDim, false);
         priv.setGravity(Gravity.CENTER);
         welcome.addView(priv);
         h.addView(welcome, cardLp(12));
@@ -328,6 +357,15 @@ public class MainActivity extends Activity {
         tools.addView(toolRow("🛰", 0xFF7C3AED, "تعريب أسماء الأقمار", "Nilesat 7W ← نايل سات 7غ", v -> arabizeSats()));
         tools.addView(toolRow("HD", 0xFF0EA5E9, "شكل علامة HD", "الحالي: " + Arabizer.HD_TAG + " (بتتكتب بعد الاسم)", v -> chooseHdTag()));
         tools.addView(toolRow("⚠", 0xFFF97316, "تعريب ذكي (بالنطق)", "قاموس + قراءة صوتية، والتخمين غير معلّم", v -> arabize(true)));
+        tools.addView(toolRow("✨", 0xFFE58A4B, "تجميل الأسماء", "مسافات وحروف فارسية والكلام المكتوب بحروف كبيرة", v -> beautifyNames()));
+        tools.addView(toolRow("📏", 0xFF2FD3B5, "كشيدة: طول أو إزالة", "نمط وطول ومعاينة مباشرة قبل التطبيق", v -> kashidaSheet()));
+        tools.addView(toolRow("🔤", 0xFF6366F1, "ترتيب أبجدي بالاسم", "التلفزيون لوحده والإذاعة لوحدها", v -> sortName()));
+        tools.addView(toolRow("🛰", 0xFF0EA5E9, "ترتيب حسب القمر", "كل قنوات القمر مع بعضها بترتيب الأقمار", v -> sortSat()));
+        tools.addView(toolRow("🔒", 0xFFEF4444, "حذف القنوات المشفّرة", "بعلامة القفل في الملف، بمراجعة قبل الحذف", v -> deleteScrambled()));
+        tools.addView(toolRow("🧬", 0xFFA855F7, "حذف الأسماء المكررة", "بيسيب أول قناة من كل اسم مكرر", v -> deleteDuplicates()));
+        tools.addView(toolRow("🚫", 0xFFDB2777, "حذف القنوات الإباحية", "بكلمات كاملة بس، مش جوه الأسماء", v -> deleteAdult()));
+        tools.addView(toolRow("🔎", 0xFF14B8A6, "افحص نوع ملف", "يعرف الملف من محتواه قبل ما تفتحه", v -> pickCheckFile()));
+        tools.addView(toolRow("⬇", 0xFF0891B2, "تحديث الملفات والبرنامج", "اختياري: نسخة جديدة أو ملفات قنوات، بزر إيدك", v -> updatesSheet()));
         dash.addView(tools, cardLp(6));
 
         // ---- filter card ----
@@ -346,6 +384,34 @@ public class MainActivity extends Activity {
         }
         fc.addView(segRow);
         updateSeg();
+
+        LinearLayout q = new LinearLayout(this);
+        final TextView[] qb = new TextView[4];
+        String[] ql = {"الكل", "HD", "SD", "⭐ المفضلة"};
+        for (int i = 0; i < 4; i++) {
+            final int k = i;
+            qb[i] = text(ql[i], 12, cText, true);
+            qb[i].setGravity(Gravity.CENTER);
+            qb[i].setPadding(0, dp(8), 0, dp(8));
+            qb[i].setOnClickListener(v -> {
+                if (k == 3) favOnly = !favOnly; else hdFilter = k;
+                for (int j = 0; j < 4; j++) {
+                    boolean on = j == 3 ? favOnly : (j == hdFilter);
+                    qb[j].setTextColor(on ? Color.parseColor("#141009") : cText);
+                    round(qb[j], on ? cAccent : cChip, dp(10), 0);
+                }
+                refresh();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+            lp.setMargins(dp(2), dp(6), dp(2), 0);
+            q.addView(qb[i], lp);
+        }
+        for (int j = 0; j < 4; j++) {
+            boolean on = j == 3 ? favOnly : (j == hdFilter);
+            qb[j].setTextColor(on ? Color.parseColor("#141009") : cText);
+            round(qb[j], on ? cAccent : cChip, dp(10), 0);
+        }
+        fc.addView(q);
         LinearLayout dd = new LinearLayout(this);
         satBtn = dropdown("القمر: الكل", v -> pickSatellite());
         catBtn = dropdown("الفئة: الكل", v -> pickCategory());
@@ -404,19 +470,44 @@ public class MainActivity extends Activity {
     }
 
     private void round(View v, int color, int radius, int stroke) {
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(color);
-        g.setCornerRadius(radius);
-        if (stroke != 0) g.setStroke(dp(1), stroke);
-        v.setBackground(g);
+        float cut = Math.max(dp(4), Math.min(dp(12), radius * 0.55f));
+        v.setBackground(new Chamfer(color, stroke, stroke == 0 ? 0 : dp(1), cut, 0));
     }
 
-    private LinearLayout card() {
+    /** Chamfered plate with the thick bottom edge: our primary button shape. */
+    private Chamfer plate(int color, boolean primary) {
+        return new Chamfer(color, primary ? 0 : cCardEdge, primary ? 0 : dp(1), dp(10), primary ? dp(3) : 0);
+    }
+
+    /** Press feedback: the plate sinks by its own edge, then springs back. */
+    private void press(final View v, final boolean deep) {
+        v.setOnTouchListener((view, e) -> {
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    view.animate().translationY(dp(deep ? 2 : 1)).setDuration(70).start();
+                    break;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    view.animate().translationY(0).setDuration(120).start();
+                    break;
+            }
+            return false;
+        });
+    }
+
+    private LinearLayout card() { return card(cAccent); }
+
+    /** Flat plate with a short accent rule on top instead of glass and a glow. */
+    private LinearLayout card(int accent) {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
         c.setPadding(dp(14), dp(12), dp(14), dp(12));
-        round(c, cCard, dp(18), cCardEdge);
-        if (!dark) c.setElevation(dp(2));
+        c.setBackground(new Chamfer(cCard, cCardEdge, dp(1), dp(10), 0));
+        View bar = new View(this);
+        bar.setBackgroundColor(accent);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(34), dp(3));
+        blp.setMargins(0, 0, 0, dp(9));
+        c.addView(bar, blp);
         return c;
     }
 
@@ -443,13 +534,9 @@ public class MainActivity extends Activity {
         t.setText(glyph);
         t.setTextSize(18);
         t.setGravity(Gravity.CENTER);
-        t.setTextColor(primary ? Color.WHITE : cText);
-        GradientDrawable g = primary
-                ? new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{cAccent, cAccent2})
-                : new GradientDrawable();
-        if (!primary) { g.setColor(cChip); }
-        g.setCornerRadius(dp(14));
-        t.setBackground(g);
+        t.setTextColor(primary ? Color.parseColor("#141009") : cText);
+        t.setBackground(plate(primary ? cAccent : cChip, primary));
+        press(t, primary);
         t.setOnClickListener(l);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(44), dp(44));
         lp.setMargins(dp(4), 0, 0, 0);
@@ -461,7 +548,7 @@ public class MainActivity extends Activity {
         LinearLayout r = new LinearLayout(this);
         r.setGravity(Gravity.CENTER_VERTICAL);
         r.setPadding(dp(10), dp(9), dp(10), dp(9));
-        round(r, cChip, dp(14), 0);
+        r.setBackground(new Chamfer(cCard, cCardEdge, dp(1), dp(10), 0));
         r.addView(iconSquare(glyph, color));
         LinearLayout tx = new LinearLayout(this);
         tx.setOrientation(LinearLayout.VERTICAL);
@@ -544,7 +631,9 @@ public class MainActivity extends Activity {
         tileValue[3].setText(String.valueOf(lock));
         tileValue[4].setText(String.valueOf(satNames.size()));
         tileValue[5].setText(String.valueOf(tv + radio));
+        int[] cov = editor.arabizeCoverage();
         fileLine.setText((fileName.isEmpty() ? "" : fileName + "\n") + "الصيغة: " + editor.getFormatName()
+                + "\nالتعريب بيغطي " + cov[0] + " من " + (cov[0] + cov[1]) + " اسم لاتيني"
                 + "\nاضغط على قناة لتعديلها • اضغط مطولاً لتحديد أكتر من قناة");
     }
 
@@ -565,6 +654,7 @@ public class MainActivity extends Activity {
         if (!editor.moveChannel(from, to)) { undoStack.pop(); return; }
         refresh();
         list.setSelectionFromTop(firstPos, top);
+        list.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
         showUndo("اتنقلت القناة " + (dir < 0 ? "لفوق" : "لتحت") + " ↕");
     }
 
@@ -579,6 +669,9 @@ public class MainActivity extends Activity {
                 if (kindFilter == 2 && !"Radio".equals(c.getKind())) continue;
                 if (satFilter >= 0 && editor.satelliteOfChannel(i) != satFilter) continue;
                 if (catFilter != null && Categories.detect(c.getName()) != catFilter) continue;
+                if (hdFilter == 1 && !c.isHd()) continue;
+                if (hdFilter == 2 && c.isHd()) continue;
+                if (favOnly && !c.isFavourite()) continue;
                 if (!q.isEmpty() && !c.getName().toLowerCase().contains(q)
                         && !c.getName().replace("ـ", "").toLowerCase().contains(q)) continue;
                 shown.add(new Item(i, c));
@@ -595,6 +688,7 @@ public class MainActivity extends Activity {
 
     /** Runs a change after saving a snapshot, then offers an undo bar. */
     private void mutate(String message, Runnable op) {
+        editCount++;
         undoStack.push(editor.save());
         while (undoStack.size() > 5) undoStack.removeLast();
         op.run();
@@ -604,6 +698,7 @@ public class MainActivity extends Activity {
 
     private void showUndo(String msg) {
         undoText.setText(msg);
+        if (undoBtn != null) undoBtn.setText("تراجع (" + undoStack.size() + ")");
         undoBar.setVisibility(View.VISIBLE);
         if (hideUndo != null) handler.removeCallbacks(hideUndo);
         hideUndo = () -> undoBar.setVisibility(View.GONE);
@@ -631,6 +726,26 @@ public class MainActivity extends Activity {
 
     private void pickSave() {
         if (editor == null) { toast("افتح ملف الأول"); return; }
+        int tv = 0, radio = 0, lock = 0, fav = 0;
+        for (Editor.ChannelView c : editor.channels()) {
+            if ("Radio".equals(c.getKind())) radio++; else tv++;
+            if (c.isScrambled()) lock++;
+            if (c.isFavourite()) fav++;
+        }
+        String summary = "هتحفظ " + editor.channelCount() + " قناة (" + tv + " تلفزيون، " + radio + " راديو)"
+                + "\nالأقمار: " + satNames.size() + " • المشفّرة: " + lock + " • المفضلة: " + fav
+                + "\nالتعديلات من ساعة ما فتحت الملف: " + editCount
+                + "\nالصيغة: " + editor.getFormatName()
+                + "\n\nالملف الأصلي مش هيتغير. الملف الجديد هو اللي هتحمله في الرسيفر.";
+        new AlertDialog.Builder(this)
+                .setTitle("قبل الحفظ")
+                .setMessage(summary)
+                .setPositiveButton("كمّل الحفظ", (d, w) -> startSave())
+                .setNegativeButton("رجوع", null)
+                .show();
+    }
+
+    private void startSave() {
         Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("application/octet-stream");
@@ -644,6 +759,7 @@ public class MainActivity extends Activity {
         if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
         if (requestCode == REQ_OPEN) openFile(data.getData());
         else if (requestCode == REQ_SAVE) saveFile(data.getData());
+        else if (requestCode == REQ_CHECK) checkFile(data.getData());
     }
 
     private void openFile(final Uri uri) {
@@ -666,6 +782,7 @@ public class MainActivity extends Activity {
                 loadingBox.setVisibility(View.GONE);
                 if (fed == null) { toast("الملف ده مش مدعوم لسه: " + ferr); return; }
                 editor = fed;
+                editCount = 0;
                 undoStack.clear();
                 exitSelect();
                 satNames = editor.satelliteNames();
@@ -679,6 +796,7 @@ public class MainActivity extends Activity {
                 satBtn.setText("القمر: الكل  ▾");
                 catBtn.setText("الفئة: الكل  ▾");
                 refresh();
+                if (ring != null) ring.fire(false, null);
             });
         }).start();
     }
@@ -687,6 +805,7 @@ public class MainActivity extends Activity {
         try (OutputStream out = getContentResolver().openOutputStream(uri)) {
             out.write(editor.save());
             toast("اتحفظ ✅ انسخ الملف على فلاشة وحمّله في الرسيفر من قائمة Upgrade");
+            if (ring != null) ring.fire(true, null);
         } catch (Exception e) {
             toast("مشكلة في الحفظ: " + e.getMessage());
         }
@@ -857,10 +976,8 @@ public class MainActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         box.setPadding(dp(14), dp(14), dp(14), dp(12));
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(dark ? Color.parseColor("#10173F") : Color.WHITE);
-        g.setCornerRadii(new float[]{dp(24), dp(24), dp(24), dp(24), 0, 0, 0, 0});
-        box.setBackground(g);
+        box.setBackground(new Chamfer(dark ? Color.parseColor("#1B2A3E") : Color.parseColor("#FFFDF8"),
+                cCardEdge, dp(1), dp(14), 0));
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.addView(text("ترتيب حسب الفئة", 19, cText, true), new LinearLayout.LayoutParams(0, -2, 1f));
@@ -957,6 +1074,8 @@ public class MainActivity extends Activity {
         dlg.setContentView(wrap);
         dlg.getWindow().setLayout(-1, -1);
         dlg.show();
+        box.setTranslationY(dp(56));
+        box.animate().translationY(0).setDuration(280).setInterpolator(new OvershootInterpolator(0.85f)).start();
     }
 
     private void moveCat(int pos, int dir, Runnable refresh) {
@@ -992,10 +1111,8 @@ public class MainActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         box.setPadding(dp(14), dp(14), dp(14), dp(12));
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(dark ? Color.parseColor("#10173F") : Color.WHITE);
-        g.setCornerRadii(new float[]{dp(24), dp(24), dp(24), dp(24), 0, 0, 0, 0});
-        box.setBackground(g);
+        box.setBackground(new Chamfer(dark ? Color.parseColor("#1B2A3E") : Color.parseColor("#FFFDF8"),
+                cCardEdge, dp(1), dp(14), 0));
 
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
@@ -1116,6 +1233,8 @@ public class MainActivity extends Activity {
         dlg.setContentView(wrap);
         dlg.getWindow().setLayout(-1, -1);
         dlg.show();
+        box.setTranslationY(dp(56));
+        box.animate().translationY(0).setDuration(280).setInterpolator(new OvershootInterpolator(0.85f)).start();
     }
 
     private TextView selBtn(String t, View.OnClickListener l) {
@@ -1176,10 +1295,8 @@ public class MainActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         box.setPadding(dp(16), dp(16), dp(16), dp(14));
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(dark ? Color.parseColor("#10173F") : Color.WHITE);
-        g.setCornerRadii(new float[]{dp(24), dp(24), dp(24), dp(24), 0, 0, 0, 0});
-        box.setBackground(g);
+        box.setBackground(new Chamfer(dark ? Color.parseColor("#1B2A3E") : Color.parseColor("#FFFDF8"),
+                cCardEdge, dp(1), dp(14), 0));
         box.setClickable(true);
 
         LinearLayout head = new LinearLayout(this);
@@ -1281,6 +1398,379 @@ public class MainActivity extends Activity {
         dlg.setContentView(wrap);
         dlg.getWindow().setLayout(-1, -1);
         dlg.show();
+        box.setTranslationY(dp(56));
+        box.animate().translationY(0).setDuration(280).setInterpolator(new OvershootInterpolator(0.85f)).start();
+    }
+
+    // ------------------------------------------------------------------ v22 tools
+
+    /** Shared review-then-delete flow: every candidate is listed and ticked, nothing goes until apply. */
+    private void reviewDelete(String title, String intro, final List<Integer> idx, final String doneFmt) {
+        if (editor == null) { toast("افتح ملف الأول"); return; }
+        if (idx.isEmpty()) { toast("مفيش قنوات من النوع ده 👌"); return; }
+        List<Editor.ChannelView> all = editor.channels();
+        List<String> l1 = new ArrayList<>(), l2 = new ArrayList<>();
+        for (int i : idx) {
+            String n = all.get(i).getName();
+            l1.add(n.isEmpty() ? "(بدون اسم)" : n);
+            int sat = editor.satelliteOfChannel(i);
+            l2.add(sat >= 0 && sat < satNames.size() ? satNames.get(sat).replace("\u0640", "") : "");
+        }
+        showSheet(title, intro + " شيل العلامة من أي قناة عايز تسيبها. الحذف بيتسجل في التراجع.",
+                l1, l2, false, "احذف المحدد", RED, sel -> {
+                    final List<Integer> del = new ArrayList<>();
+                    for (int i = 0; i < sel.length; i++) if (sel[i]) del.add(idx.get(i));
+                    if (del.isEmpty()) return;
+                    mutate(String.format(doneFmt, del.size()), () -> editor.deleteChannels(del));
+                });
+    }
+
+    private void deleteScrambled() {
+        if (editor == null) { toast("افتح ملف الأول"); return; }
+        List<Integer> idx = editor.findScrambledChannels();
+        reviewDelete("حذف القنوات المشفّرة", "لقيت " + idx.size() + " قناة معلّمة بقفل في الملف.",
+                idx, "اتحذفت %d قناة مشفّرة 🔒");
+    }
+
+    private void deleteDuplicates() {
+        if (editor == null) { toast("افتح ملف الأول"); return; }
+        List<Integer> idx = editor.findDuplicateChannels();
+        reviewDelete("حذف الأسماء المكررة", "لقيت " + idx.size() + " اسم متكرر. أول قناة من كل اسم بتفضل، والباقي هو اللي في القائمة.",
+                idx, "اتحذف %d اسم مكرر 🧬");
+    }
+
+    private void deleteAdult() {
+        if (editor == null) { toast("افتح ملف الأول"); return; }
+        List<Integer> idx = editor.findAdultChannels();
+        reviewDelete("حذف القنوات الإباحية", "لقيت " + idx.size() + " قناة بكلمات واضحة في الاسم (مطابقة كلمة كاملة، مش جوه الكلمة).",
+                idx, "اتحذفت %d قناة 🚫");
+    }
+
+    private void beautifyNames() {
+        if (editor == null) { toast("افتح ملف الأول"); return; }
+        final List<Editor.Change> ch = editor.previewBeautify();
+        if (ch.isEmpty()) { toast("مفيش أسماء محتاجة تجميل 👌"); return; }
+        showChangeSheet("تجميل الأسماء",
+                "هيتغير " + ch.size() + " اسم: مسافات زيادة، حروف فارسية بتتحول لعربية، وكلام مكتوب كله بحروف كبيرة بيتظبط. مش بيلمس الأسماء العربية السليمة.",
+                ch, "طبّق التجميل", "اتجمّل %d اسم ✨");
+    }
+
+    private void sortName() {
+        if (editor == null) { toast("افتح ملف الأول"); return; }
+        new AlertDialog.Builder(this)
+                .setTitle("ترتيب أبجدي بالاسم")
+                .setMessage("هيترتب التلفزيون لوحده والإذاعة لوحدها، بالحروف العربية. الترتيب اليدوي اللي عملته هيتغيّر، وتقدر ترجع بـ↶.")
+                .setPositiveButton("رتّب", (d, w) -> mutate("اترتبت أبجدياً 🔤", () -> editor.sortByName()))
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
+    private void sortSat() {
+        if (editor == null) { toast("افتح ملف الأول"); return; }
+        new AlertDialog.Builder(this)
+                .setTitle("ترتيب حسب القمر")
+                .setMessage("قنوات كل قمر هتتجمع مع بعضها بترتيب الأقمار في الملف (" + satNames.size() + " قمر). التلفزيون قبل الإذاعة زي ما الملف بيطلب.")
+                .setPositiveButton("رتّب", (d, w) -> mutate("اترتبت حسب الأقمار 🛰", () -> editor.sortBySatellite()))
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
+    /** Kashida: mode + length with a live preview of the first names before anything is applied. */
+    private void kashidaSheet() {
+        if (editor == null) { toast("افتح ملف الأول"); return; }
+        final android.app.Dialog dlg = new android.app.Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        box.setPadding(dp(16), dp(16), dp(16), dp(14));
+        box.setBackground(new Chamfer(dark ? Color.parseColor("#1B2A3E") : Color.parseColor("#FFFDF8"), cCardEdge, dp(1), dp(14), 0));
+        box.setClickable(true);
+
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(text("الكشيدة: النمط والطول", 19, cText, true), new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView close = text("✕", 18, cDim, true);
+        close.setPadding(dp(10), dp(4), dp(10), dp(4));
+        close.setOnClickListener(v -> dlg.dismiss());
+        head.addView(close);
+        box.addView(head);
+        TextView sub = text("الكشيدة بتتوزع في مكان طبيعي جوه الكلمة، مش بعد آخر حرف، وبحد أقصى 5 تطويلات في الاسم. المعاينة بتتغير مع الاختيار.", 12, cDim, false);
+        sub.setPadding(0, dp(4), 0, dp(8));
+        box.addView(sub);
+
+        final int[] mode = {Editor.KASHIDA_FIXED};
+        final int[] target = {32};
+        final double[] factor = {1.5};
+        final TextView[] chips = new TextView[3];
+        final int[] modes = {Editor.KASHIDA_FIXED, Editor.KASHIDA_RELATIVE, Editor.KASHIDA_REMOVE};
+        String[] labels = {"طول ثابت", "نسبة من الطول", "إزالة التطويل"};
+        LinearLayout row = new LinearLayout(this);
+        final LinearLayout preview = new LinearLayout(this);
+        preview.setOrientation(LinearLayout.VERTICAL);
+        final android.widget.SeekBar bar = new android.widget.SeekBar(this);
+        final android.widget.SeekBar fbar = new android.widget.SeekBar(this);
+        bar.setMax(30);
+        bar.setProgress(target[0] - 10);
+        fbar.setMax(10);
+        fbar.setProgress(5);
+
+        final Runnable update = () -> {
+            for (int i = 0; i < 3; i++) {
+                boolean on = mode[0] == modes[i];
+                chips[i].setTextColor(on ? Color.parseColor("#141009") : cText);
+                round(chips[i], on ? cAccent : cChip, dp(10), 0);
+            }
+            bar.setVisibility(mode[0] == Editor.KASHIDA_FIXED ? View.VISIBLE : View.GONE);
+            fbar.setVisibility(mode[0] == Editor.KASHIDA_RELATIVE ? View.VISIBLE : View.GONE);
+            preview.removeAllViews();
+            List<Editor.Change> ch = editor.previewKashida(mode[0], target[0], factor[0]);
+            TextView count = text(ch.isEmpty() ? "مفيش اسم هيتغير بالنمط ده" : "هيتغير " + ch.size() + " اسم", 13, cAccent, true);
+            preview.addView(count);
+            for (int i = 0; i < Math.min(5, ch.size()); i++) {
+                Editor.Change c = ch.get(i);
+                LinearLayout r = new LinearLayout(this);
+                r.setGravity(Gravity.CENTER_VERTICAL);
+                r.setPadding(dp(10), dp(7), dp(10), dp(7));
+                round(r, cChip, dp(10), 0);
+                LinearLayout tx = new LinearLayout(this);
+                tx.setOrientation(LinearLayout.VERTICAL);
+                tx.addView(text(c.newName, 15, cText, true));
+                tx.addView(text("كان: " + c.oldName.replace("\u0640", ""), 11, cDim, false));
+                r.addView(tx, new LinearLayout.LayoutParams(0, -2, 1f));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+                lp.setMargins(0, dp(3), 0, dp(3));
+                preview.addView(r, lp);
+            }
+        };
+
+        for (int i = 0; i < 3; i++) {
+            final int k = i;
+            chips[i] = text(labels[i], 12, cText, true);
+            chips[i].setGravity(Gravity.CENTER);
+            chips[i].setPadding(0, dp(9), 0, dp(9));
+            chips[i].setOnClickListener(v -> { mode[0] = modes[k]; update.run(); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+            lp.setMargins(dp(2), dp(4), dp(2), 0);
+            row.addView(chips[i], lp);
+        }
+        box.addView(row);
+        box.addView(bar);
+        box.addView(fbar);
+        bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(android.widget.SeekBar sb, int p, boolean u) { target[0] = 10 + p; update.run(); }
+            public void onStartTrackingTouch(android.widget.SeekBar sb) {}
+            public void onStopTrackingTouch(android.widget.SeekBar sb) {}
+        });
+        fbar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(android.widget.SeekBar sb, int p, boolean u) { factor[0] = 1.0 + p * 0.1; update.run(); }
+            public void onStartTrackingTouch(android.widget.SeekBar sb) {}
+            public void onStopTrackingTouch(android.widget.SeekBar sb) {}
+        });
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.addView(preview);
+        LinearLayout.LayoutParams svp = new LinearLayout.LayoutParams(-1, 0, 1f);
+        svp.setMargins(0, dp(6), 0, dp(8));
+        box.addView(sv, svp);
+
+        LinearLayout btns = new LinearLayout(this);
+        TextView applyBtn = text("طبّق", 15, Color.parseColor("#141009"), true);
+        applyBtn.setGravity(Gravity.CENTER);
+        applyBtn.setPadding(0, dp(13), 0, dp(13));
+        applyBtn.setBackground(plate(cAccent, true));
+        press(applyBtn, true);
+        applyBtn.setOnClickListener(v -> {
+            final List<Editor.Change> ch = editor.previewKashida(mode[0], target[0], factor[0]);
+            dlg.dismiss();
+            if (ch.isEmpty()) { toast("مفيش اسم هيتغير بالنمط ده"); return; }
+            mutate("اتعدّل " + ch.size() + " اسم بالكشيدة 📏", () -> editor.applyChanges(ch));
+        });
+        btns.addView(applyBtn, new LinearLayout.LayoutParams(0, -2, 2f));
+        TextView cancel = text("إلغاء", 15, cText, true);
+        cancel.setGravity(Gravity.CENTER);
+        cancel.setPadding(0, dp(13), 0, dp(13));
+        cancel.setBackground(plate(cChip, false));
+        cancel.setOnClickListener(v -> dlg.dismiss());
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, -2, 1f);
+        cl.setMargins(dp(8), 0, 0, 0);
+        btns.addView(cancel, cl);
+        box.addView(btns);
+
+        FrameLayout wrap = new FrameLayout(this);
+        wrap.setBackgroundColor(0x99000000);
+        wrap.setOnClickListener(v -> dlg.dismiss());
+        box.setClickable(true);
+        wrap.addView(box, new FrameLayout.LayoutParams(-1, (int) (getResources().getDisplayMetrics().heightPixels * 0.84f), Gravity.BOTTOM));
+        dlg.setContentView(wrap);
+        dlg.getWindow().setLayout(-1, -1);
+        dlg.show();
+        box.setTranslationY(dp(56));
+        box.animate().translationY(0).setDuration(280).setInterpolator(new OvershootInterpolator(0.85f)).start();
+        update.run();
+    }
+
+    // ------------------------------------------------------------------ file check
+
+    private void pickCheckFile() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        startActivityForResult(i, REQ_CHECK);
+    }
+
+    private void checkFile(final Uri uri) {
+        loadingBox.setVisibility(View.VISIBLE);
+        new Thread(() -> {
+            FileCheck.Info info = null;
+            String err = null;
+            try (InputStream in = getContentResolver().openInputStream(uri)) {
+                ByteArrayOutputStream buf = new ByteArrayOutputStream();
+                byte[] tmp = new byte[65536];
+                int n;
+                while ((n = in.read(tmp)) > 0) buf.write(tmp, 0, n);
+                info = FileCheck.inspect(buf.toByteArray());
+            } catch (Exception e) {
+                err = String.valueOf(e.getMessage());
+            }
+            final FileCheck.Info f = info;
+            final String fe = err;
+            runOnUiThread(() -> {
+                loadingBox.setVisibility(View.GONE);
+                if (f == null) { toast("مش قادر أقرأ الملف: " + fe); return; }
+                String msg = f.label + "\n\n" + f.note + "\n\n"
+                        + (f.openable ? "الملف ده ينفع يتفتح ويتعدل في التطبيق."
+                        : "الملف ده مش هيتفتح كمحرر قنوات. اتأكد إنك سحبت ملف القنوات نفسه من الريسيفر، مش نسخة الفلاش الكاملة.");
+                AlertDialog.Builder b = new AlertDialog.Builder(MainActivity.this)
+                        .setTitle("نوع الملف")
+                        .setMessage(msg)
+                        .setPositiveButton("تمام", null);
+                if (f.openable) b.setNeutralButton("افتحه", (d, w) -> openFile(uri));
+                b.show();
+            });
+        }).start();
+    }
+
+    // ------------------------------------------------------------------ updates (optional, read-only)
+
+    private void updatesSheet() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        box.setPadding(dp(16), dp(16), dp(16), dp(14));
+        box.setBackground(new Chamfer(dark ? Color.parseColor("#1B2A3E") : Color.parseColor("#FFFDF8"), cCardEdge, dp(1), dp(14), 0));
+        box.addView(text("التحديثات", 19, cText, true));
+        TextView note = text("التطبيق بيشتغل عادي بدون إنترنت. الأزرار دي بس اللي بتستخدم الشبكة، ومفيش أي بيانات عنك بتتبعت. "
+                + "ملفات القنوات مصدرها مستودع عام منشور بدون رخصة، فبننزّلها بس لما تضغط إنت، ومش جوّه التطبيق.", 12, cDim, false);
+        note.setPadding(0, dp(6), 0, dp(12));
+        box.addView(note);
+
+        final android.app.Dialog[] holder = new android.app.Dialog[1];
+        TextView b1 = text("افحص نسخة جديدة من التطبيق", 15, cText, true);
+        b1.setGravity(Gravity.CENTER);
+        b1.setPadding(0, dp(13), 0, dp(13));
+        b1.setBackground(plate(cChip, false));
+        b1.setOnClickListener(v -> { holder[0].dismiss(); checkAppUpdate(true); });
+        TextView b2 = text("هات قائمة ملفات القنوات", 15, cText, true);
+        b2.setGravity(Gravity.CENTER);
+        b2.setPadding(0, dp(13), 0, dp(13));
+        b2.setBackground(plate(cChip, false));
+        b2.setOnClickListener(v -> { holder[0].dismiss(); loadChannelFiles(); });
+        TextView b3 = text("إغلاق", 15, cText, true);
+        b3.setGravity(Gravity.CENTER);
+        b3.setPadding(0, dp(13), 0, dp(13));
+        b3.setBackground(plate(cChip, false));
+        b3.setOnClickListener(v -> holder[0].dismiss());
+        for (TextView t : new TextView[]{b1, b2, b3}) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.setMargins(0, dp(8), 0, 0);
+            box.addView(t, lp);
+        }
+
+        android.app.Dialog dlg = new android.app.Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
+        holder[0] = dlg;
+        FrameLayout wrap = new FrameLayout(this);
+        wrap.setBackgroundColor(0x99000000);
+        wrap.setOnClickListener(v -> dlg.dismiss());
+        box.setClickable(true);
+        wrap.addView(box, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        dlg.setContentView(wrap);
+        dlg.getWindow().setLayout(-1, -1);
+        dlg.show();
+        box.setTranslationY(dp(56));
+        box.animate().translationY(0).setDuration(280).setInterpolator(new OvershootInterpolator(0.85f)).start();
+    }
+
+    /** Quiet check at open (at most once every 30 minutes). Silent on failure; never blocks the app. */
+    private void checkUpdateOnOpen() {
+        long last = getSharedPreferences("ui", 0).getLong("lastUpd", 0);
+        if (System.currentTimeMillis() - last < 30L * 60L * 1000L) return;
+        handler.postDelayed(() -> checkAppUpdate(false), 1500);
+    }
+
+    private void checkAppUpdate(final boolean manual) {
+        if (manual) toast("بيدور على نسخة جديدة...");
+        Net.get(Update.RELEASES_API, new Net.Cb() {
+            public void ok(final String body) {
+                runOnUiThread(() -> {
+                    getSharedPreferences("ui", 0).edit().putLong("lastUpd", System.currentTimeMillis()).apply();
+                    Update.Release r = null;
+                    try { r = Update.parseRelease(body); } catch (RuntimeException e) { /* ignore */ }
+                    if (r == null || !r.usable()) {
+                        if (manual) toast("مفيش نسخة APK منشورة على GitHub");
+                        return;
+                    }
+                    if (!Update.isNewer(r.tag, VERSION_CODE)) {
+                        if (manual) toast("إنت على آخر نسخة (" + r.tag + ")");
+                        return;
+                    }
+                    final Update.Release rel = r;
+                    new AlertDialog.Builder(MainActivity.this)
+                            .setTitle("فيه نسخة جديدة " + rel.tag)
+                            .setMessage((rel.title.isEmpty() ? "" : rel.title + "\n")
+                                    + "الحجم: " + Net.humanSize(rel.size)
+                                    + "\n\nتنزّلها دلوقتي؟ هتنزل في مجلد التنزيلات، وبعدها تفتحها عشان تتثبت. التطبيق شغال عادي لو قلت بعدين.")
+                            .setPositiveButton("نزّل", (d, w) -> {
+                                Net.download(MainActivity.this, rel.apkUrl, "ChannelEditor-" + rel.tag + ".apk",
+                                        "application/vnd.android.package-archive");
+                                toast("بدأ التنزيل — هتلاقيه في الإشعارات وفي مجلد التنزيلات");
+                            })
+                            .setNegativeButton("بعدين", null)
+                            .show();
+                });
+            }
+
+            public void fail(final String m) {
+                runOnUiThread(() -> { if (manual) toast("مش قادر أوصل لـ GitHub: " + m); });
+            }
+        });
+    }
+
+    private void loadChannelFiles() {
+        toast("بجيب قائمة الملفات...");
+        Net.get(Update.CHANNEL_MANIFEST, new Net.Cb() {
+            public void ok(final String body) {
+                runOnUiThread(() -> {
+                    List<Update.FeedFile> parsed;
+                    try { parsed = Update.parseChannelManifest(body); } catch (RuntimeException e) { parsed = new ArrayList<>(); }
+                    if (parsed.isEmpty()) { toast("القائمة فاضية أو شكلها اتغير"); return; }
+                    final List<Update.FeedFile> files = parsed;
+                    List<String> labels = new ArrayList<>();
+                    for (Update.FeedFile f : files) labels.add(f.name + "  •  " + Net.humanSize(f.size));
+                    new AlertDialog.Builder(MainActivity.this)
+                            .setTitle("ملفات القنوات المتاحة (" + files.size() + ")")
+                            .setItems(labels.toArray(new String[0]), (d, w) -> {
+                                Update.FeedFile f = files.get(w);
+                                Net.download(MainActivity.this, f.url, f.name, "application/octet-stream");
+                                toast("بدأ تنزيل " + f.name + " — افتحه بعد كده من زر اختيار ملف");
+                            })
+                            .setNegativeButton("إلغاء", null)
+                            .show();
+                });
+            }
+
+            public void fail(final String m) {
+                runOnUiThread(() -> toast("مش قادر أجيب القائمة: " + m));
+            }
+        });
     }
 
     private void toast(String s) {
@@ -1313,8 +1803,14 @@ public class MainActivity extends Activity {
             LinearLayout row = new LinearLayout(MainActivity.this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(12), dp(10), dp(12), dp(10));
-            round(row, cRow, dp(14), cCardEdge);
+            row.setPadding(dp(0), dp(10), dp(12), dp(10));
+            row.setBackground(new Chamfer(cRow, cCardEdge, dp(1), dp(8), 0));
+            boolean radio = "Radio".equals(c.getKind());
+            View strip = new View(MainActivity.this);
+            strip.setBackgroundColor(radio ? COPPER : TURQ);
+            LinearLayout.LayoutParams stripLp = new LinearLayout.LayoutParams(dp(3), -1);
+            stripLp.setMargins(0, dp(2), dp(9), dp(2));
+            row.addView(strip, stripLp);
 
             if (selectMode) {
                 boolean on = selected.contains(shown.get(position).flatIndex);
@@ -1346,6 +1842,11 @@ public class MainActivity extends Activity {
                     "Radio".equals(c.getKind()) ? AMBER : TEAL));
             if (c.isFavourite()) row.addView(tag("⭐", 0xFFF59E0B));
             if (c.isScrambled()) row.addView(tag("مشفرة", RED));
+            if (position < 8) {
+                row.setAlpha(0f);
+                row.setTranslationY(dp(10));
+                row.animate().alpha(1f).translationY(0f).setStartDelay(position * 22L).setDuration(190).start();
+            }
             return row;
         }
 

@@ -45,7 +45,7 @@ An Android app for editing satellite receiver channel files: Arabizing channel n
 - التطبيق جُرّب على هاتف المطوّر فقط، ولم يُجرَّب على محاكي، وبعض شاشات آخر إصدار لم يرها المطوّر على شاشة هاتف حقيقية.
 - التعديل مضمون على ملفات Sunplus Dk التي جُرّبت؛ الشرائح الأخرى غير مؤكدة.
 - لا يوفّر التطبيق علامة HD بحروف مزخرفة (مثل ᴴᴰ) لأن خط الرسيفر غير مؤكد في عرضها؛ الأشكال المتاحة هي النص العادي بين أقواس أو نجوم.
-- التطبيق لا يتصل بالإنترنت ولا يجمع أي بيانات.
+- التطبيق يستخدم الإنترنت لشيئين فقط: فحص التحديث عند فتحه (اختياري)، وزرار «ملفات القنوات» اللي بيجيب قائمة الملفات من المصدر العام. لا يجمع أي بيانات ولا يحتاج حساب.
 
 ### البناء من المصدر
 
@@ -99,7 +99,7 @@ Developed by Abo Anas — WhatsApp: [+201555619244](https://wa.me/201555619244)
 - Tested on the developer's phone only, never in an emulator, and the developer has not seen some screens of the latest build on a real phone display.
 - Editing is verified on the Sunplus Dk files that were tested; other chipsets are unconfirmed.
 - No fancy styled "HD" glyphs (such as ᴴᴰ): the receiver's font support for them is unverified. The available styles are plain text, in brackets or asterisks.
-- The app does not use the internet and collects no data.
+- The app uses the internet for two things only: the optional update check when it opens, and the "channel files" button that fetches the public file list. It collects no data and needs no account.
 
 ### Build from source
 

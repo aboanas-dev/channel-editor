@@ -7,6 +7,8 @@ import java.util.List;
 /** Plain-java test runner (no JUnit): builds synthetic databases and verifies behaviour. */
 public final class TestRunner {
     static int passed = 0, failed = 0;
+    /** Recorded arabize coverage on the real 895-channel file; the build must never drop below it. */
+    static final int COVERAGE_BASELINE = 884;
 
     static void check(boolean cond, String label) {
         if (cond) { passed++; System.out.println("PASS  " + label); }
@@ -30,6 +32,13 @@ public final class TestRunner {
         testChl();
         testSqlitePlan();
         testVariantLayouts();
+        testShape();
+        testCleanupExtra();
+        testFileCheck();
+        testUpdateFeeds();
+        testOrdering();
+        testKashidaModes();
+        testArabizeCoverage();
         System.out.println();
         Arabizer.USER_STYLE = true;
         check(Arabizer.arabize("MBC 1").arabic.equals("MBC 1"), "style keeps MBC Latin");
@@ -432,6 +441,116 @@ public final class TestRunner {
         byte[] o = db.write();
         check(o.length == d.length && SunplusDk.parse(o).channels.get(0).name.equals("MBC 1"), "variant rename keeps size");
         check(java.util.Arrays.equals(SunplusDk.parse(d).write(), d), "variant resave identical");
+    }
+
+
+    static void testShape() {
+        check(Shape.beautify("  MBC   DRAMA  ").equals("MBC Drama"), "beautify: spaces + shouting word");
+        check(Shape.beautify("AL JAZEERA").equals("Al Jazeera"), "beautify: title case for long caps");
+        check(Shape.beautify("MBC 2").equals("MBC 2"), "beautify: short tag untouched");
+        check(Shape.beautify("قناة\u200B الجزيرة").equals("قناة الجزيرة"), "beautify: zero-width removed");
+        check(Shape.beautify("قناة\u06CC").equals("قناة\u064A"), "beautify: Persian yeh to Arabic");
+        check(Shape.beautify("HD!!!").equals("HD!"), "beautify: repeated punctuation collapsed");
+        check(Shape.dupKey("MBC 1").equals(Shape.dupKey("mbc  1")), "duplicate key ignores case and spaces");
+        check(Shape.dupKey("MBC\u0640 1").equals(Shape.dupKey("MBC 1")), "duplicate key ignores tatweel");
+    }
+
+    static void testCleanupExtra() {
+        check(Cleanup.looksLikeAdultChannel("XXX TV"), "adult: XXX TV");
+        check(Cleanup.looksLikeAdultChannel("Playboy"), "adult: Playboy");
+        check(Cleanup.looksLikeAdultChannel("قناة سكس"), "adult: Arabic token");
+        check(!Cleanup.looksLikeAdultChannel("Essex TV"), "adult: no match inside a word (Essex)");
+        check(!Cleanup.looksLikeAdultChannel("Sussex County"), "adult: no match inside a word (Sussex)");
+        check(!Cleanup.looksLikeAdultChannel("الجنسية"), "adult: Arabic word boundary (الجنسية)");
+        check(!Cleanup.looksLikeAdultChannel("Discovery"), "adult: ordinary name");
+        byte[] d = buildSunplus(92);
+        Editor e = Editor.open(d);
+        e.channels().get(0).setName("MBC 1");
+        e.channels().get(1).setName("mbc  1");
+        List<Integer> dups = e.findDuplicateChannels();
+        check(dups.size() == 1 && dups.get(0) == 1, "duplicates: later repeat found, first kept");
+    }
+
+    static void testFileCheck() {
+        byte[] d = buildSunplus(92);
+        FileCheck.Info i = FileCheck.inspect(d);
+        check(i.kind.equals("sunplus") && i.openable, "filecheck: synthetic db15 recognised");
+        check(FileCheck.inspect(new byte[]{1, 2, 3}).kind.equals("unknown"), "filecheck: junk is unknown");
+        check(FileCheck.inspect(new byte[]{0x50, 0x4B, 0x03, 0x04, 0, 0}).kind.equals("zip"), "filecheck: zip magic");
+        check(FileCheck.inspect(new byte[0]).kind.equals("empty"), "filecheck: empty file");
+        java.nio.file.Path p = java.nio.file.Paths.get(System.getProperty("chanedit.file", "/downloads/file-dcfa8652.bin"));
+        if (java.nio.file.Files.isReadable(p)) {
+            try {
+                FileCheck.Info r = FileCheck.inspect(java.nio.file.Files.readAllBytes(p));
+                check(r.kind.equals("sunplus") && r.openable, "filecheck: real file recognised (" + r.note + ")");
+            } catch (Exception ex) { check(false, "filecheck: real file threw " + ex); }
+        } else {
+            check(true, "filecheck: real file not present, skipped");
+        }
+    }
+
+    static void testUpdateFeeds() {
+        String rel = "{\"tag_name\":\"v22\",\"name\":\"ChannelEditor v22\",\"body\":\"notes\",\"assets\":"
+                + "[{\"name\":\"ChannelEditor-v22.apk\",\"size\":160000,\"browser_download_url\":\"https://example.invalid/a.apk\"}]}";
+        Update.Release r = Update.parseRelease(rel);
+        check(r != null && r.tag.equals("v22") && r.usable() && r.size == 160000, "release: parsed with apk asset");
+        check(Update.versionOf("v22") == 22 && Update.versionOf("21") == 21 && Update.versionOf("beta") == 0, "release: version numbers");
+        check(Update.isNewer("v22", 21) && !Update.isNewer("v21", 21) && !Update.isNewer("v20", 21), "release: newer test");
+        String man = "{\"base\":\"https://raw.invalid/base/\",\"files\":[{\"asset\":\"starters/a.bin\",\"name\":\"a.bin\","
+                + "\"size\":100,\"sha256\":\"abc\"}],\"licensing_enabled\":true,\"stopped\":true,\"banned_devices\":[\"x\"]}";
+        List<Update.FeedFile> f = Update.parseChannelManifest(man);
+        check(f.size() == 1 && f.get(0).name.equals("a.bin")
+                && f.get(0).url.equals("https://raw.invalid/base/starters/a.bin")
+                && f.get(0).size == 100 && f.get(0).sha.equals("abc"), "manifest: file entry read, url joined");
+        check(Update.parseChannelManifest("{\"files\":[]}").isEmpty(), "manifest: empty list");
+        check(Update.rawUrl("https://x/", "/a/b") .equals("https://x/a/b"), "manifest: url join trims slashes");
+    }
+
+    static void testOrdering() {
+        Editor e = Editor.open(buildSunplus(92));
+        e.channels().get(0).setName("Zed TV");
+        e.channels().get(1).setName("Alpha TV");
+        e.sortByName();
+        check(e.channels().get(0).getName().equals("Alpha TV"), "sort by name: alphabetical");
+        boolean moved = e.moveTo(0, 1);
+        check(moved && e.channels().get(1).getName().equals("Alpha TV"), "move to a position");
+        check(!e.moveTo(-1, 0), "move out of range refused");
+        int before = e.channelCount();
+        e.sortBySatellite();
+        check(e.channelCount() == before, "sort by satellite keeps every channel");
+    }
+
+    static void testKashidaModes() {
+        Editor e = Editor.open(buildSunplus(92));
+        e.channels().get(0).setName("الجزيــــــرة");
+        List<Editor.Change> rm = e.previewKashida(Editor.KASHIDA_REMOVE, 0, 1);
+        check(rm.size() == 1 && rm.get(0).newName.equals("الجزيرة"), "kashida: remove mode strips tatweel");
+        e.channels().get(0).setName("الجزيرة");
+        List<Editor.Change> fx = e.previewKashida(Editor.KASHIDA_FIXED, 40, 1);
+        check(!fx.isEmpty() && Tatweel.strip(fx.get(0).newName).equals("الجزيرة"), "kashida: fixed mode keeps the letters");
+        List<Editor.Change> rl = e.previewKashida(Editor.KASHIDA_RELATIVE, 0, 1.5);
+        check(!rl.isEmpty() && rl.get(0).newName.length() > "الجزيرة".length(), "kashida: relative mode lengthens");
+    }
+
+    /** Every Latin-named channel in a real file must get an Arabic rendering (the app's advantage). */
+    static void testArabizeCoverage() {
+        java.nio.file.Path p = java.nio.file.Paths.get(System.getProperty("chanedit.file", "/downloads/file-dcfa8652.bin"));
+        if (!java.nio.file.Files.isReadable(p)) {
+            check(true, "coverage: real file not present, skipped");
+            return;
+        }
+        Editor e;
+        try {
+            e = Editor.open(java.nio.file.Files.readAllBytes(p));
+        } catch (Exception ex) {
+            check(false, "coverage: could not open real file " + ex);
+            return;
+        }
+        int[] c = e.arabizeCoverage();
+        System.out.println("      coverage: " + c[0] + " covered, " + c[1] + " left, " + c[2] + " channels");
+        check(c[1] == 0, "coverage: no Latin-named channel is left without an Arabic rendering");
+        check(c[0] >= COVERAGE_BASELINE, "coverage: at least the recorded baseline of " + COVERAGE_BASELINE);
+        check(c[2] == e.channelCount(), "coverage: every channel counted");
     }
 
     static void testSqlitePlan() {

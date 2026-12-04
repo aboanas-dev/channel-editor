@@ -499,6 +499,27 @@ public final class Arabizer {
         d("west elbalad","وسط البلد"); d("west el balad","وسط البلد"); d("west elbalad drama","وسط البلد دراما"); d("west elbalad zaman","وسط البلد زمان"); d("west el balad drama","وسط البلد دراما");
         d("holy quran radio","إذاعة القرآن الكريم");
         d("radio coran","إذاعة القرآن الكريم");
+        // --- names the other app's dictionary had and ours did not (checked against its 172 pairs) ---
+        d("mbc max","إم بي سي ماكس"); d("rotana khalijia","روتانا خليجية"); d("dw arabia","دويتشه فيله عربية");
+        d("bein sport","بي إن سبورت"); d("bein movies","بي إن موفيز"); d("bein junior","بي إن جونيور");
+        d("bein sports news","بي إن سبورت نيوز");
+        d("saudi","السعودية"); d("al ikhbariya","الإخبارية"); d("alikhbaria tv","الإخبارية");
+        d("otv","أو تي في"); d("iraqiya","العراقية"); d("al ghadeer","الغدير"); d("al ahd","العهد");
+        d("syria","سوريا"); d("addounia","الدنيا"); d("orient","أورينت"); d("orient tv","أورينت");
+        d("roya tv","رؤيا"); d("roya news","رؤيا نيوز"); d("roya kids","رؤيا كيدز");
+        d("ennahar","النهار"); d("echorouk","الشروق"); d("wataniya","الوطنية");
+        d("arryadia","الرياضية"); d("assadissa","السادسة");
+        d("almajd kids","المجد للأطفال"); d("nickelodeon","نيكلوديون"); d("nick jr","نيك جونيور");
+        d("disney channel","ديزني"); d("toyor baby","طيور بيبي"); d("toyor aljanah","طيور الجنة");
+        d("karameesh","كراميش"); d("baraem","براعم"); d("jeem","جيم"); d("jeem tv","جيم");
+        d("makkah","مكة"); d("madina","المدينة"); d("al madina","المدينة"); d("annas","الناس");
+        d("alhiwar","الحوار"); d("al hiwar","الحوار");
+        d("melody aflam","ميلودي أفلام"); d("melody classic","ميلودي كلاسيك"); d("melody drama","ميلودي دراما");
+        d("nat geo","ناشيونال جيوغرافيك"); d("national geographic","ناشيونال جيوغرافيك");
+        d("nat geo abu dhabi","ناشيونال جيوغرافيك أبوظبي");
+        d("discovery","ديسكفري"); d("animal planet","أنيمال بلانيت");
+        d("al qahera","القاهرة"); d("tahrir","التحرير"); d("hona al asima","هنا العاصمة");
+        d("nogoum fm","نجوم إف إم"); d("al nahar drama","النهار دراما"); d("al hayah drama","الحياة دراما");
         d("al karma tv-me","الكرمة"); d("al karma me","الكرمة"); d("alkarma middle east","الكرمة"); d("al karma middle east","الكرمة"); d("alkarma","الكرمة"); d("alhorreya","الحرية"); d("al basira","البصيرة");
     }
 

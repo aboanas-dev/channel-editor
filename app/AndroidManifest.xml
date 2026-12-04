@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.instinct.chanedit"
-    android:versionCode="21"
-    android:versionName="21">
+    android:versionCode="22"
+    android:versionName="22">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
+    <!-- the only network use: the optional update check and the files button, both manual -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <application
         android:label="محرر القنوات"
         android:icon="@mipmap/ic_launcher"

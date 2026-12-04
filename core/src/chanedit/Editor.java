@@ -20,6 +20,13 @@ public final class Editor {
         /** Favourite-group bitmask (Sunplus), or -1 when the format does not expose it. */
         int getFavGroup();
         void setFavGroup(int mask);
+        /** HD flag: the record when the format has one, otherwise sniffed from the name. */
+        default boolean isHd() {
+            String n = getName();
+            if (n == null) return false;
+            String u = n.toUpperCase(java.util.Locale.ROOT);
+            return u.contains("HD") || u.contains("FHD") || u.contains("UHD") || u.contains("4K");
+        }
     }
 
     private SunplusDk sunplus;
@@ -86,6 +93,7 @@ public final class Editor {
                     public boolean isFavourite() { return c.favGroup != 0; }
                     public int getFavGroup() { return c.favGroup; }
                     public void setFavGroup(int m) { c.setFavGroup(m); }
+                    public boolean isHd() { return c.isHd(); }
                 });
             }
         } else if (sql != null) {
@@ -437,6 +445,182 @@ public final class Editor {
             }
         }
         return changed;
+    }
+
+    // ---------------- cleanup: adult, duplicates, scrambled ----------------
+
+    /** Flat indices of channels whose names look adult. */
+    public List<Integer> findAdultChannels() {
+        List<Integer> out = new ArrayList<>();
+        List<ChannelView> all = channels();
+        for (int i = 0; i < all.size(); i++) if (Cleanup.looksLikeAdultChannel(all.get(i).getName())) out.add(i);
+        return out;
+    }
+
+    /** Flat indices of scrambled (encrypted) channels. */
+    public List<Integer> findScrambledChannels() {
+        List<Integer> out = new ArrayList<>();
+        List<ChannelView> all = channels();
+        for (int i = 0; i < all.size(); i++) if (all.get(i).isScrambled()) out.add(i);
+        return out;
+    }
+
+    /** Repeat names: the first one is kept and the later ones are returned. TV and radio are counted separately. */
+    public List<Integer> findDuplicateChannels() {
+        List<Integer> out = new ArrayList<>();
+        List<ChannelView> all = channels();
+        java.util.Set<String> tv = new java.util.HashSet<>(), radio = new java.util.HashSet<>();
+        for (int i = 0; i < all.size(); i++) {
+            ChannelView c = all.get(i);
+            String k = Shape.dupKey(c.getName());
+            if (k.isEmpty()) continue;
+            java.util.Set<String> seen = "Radio".equals(c.getKind()) ? radio : tv;
+            if (!seen.add(k)) out.add(i);
+        }
+        return out;
+    }
+
+    // ---------------- ordering ----------------
+
+    private static final java.text.Collator AR = java.text.Collator.getInstance(new java.util.Locale("ar", "EG"));
+
+    private static int byName(String a, String b) {
+        return AR.compare(Tatweel.strip(a), Tatweel.strip(b));
+    }
+
+    /** Alphabetical by name, TV block first and radio block last (the file layout keeps them apart). */
+    public void sortByName() {
+        if (sunplus != null) {
+            sunplus.channels.sort((a, b) -> a.kind != b.kind ? a.kind - b.kind : byName(a.name, b.name));
+        } else if (sql != null) {
+            java.util.Comparator<SqliteFile.Prog> cmp = (a, b) -> byName(a.name, b.name);
+            sql.tv.sort(cmp);
+            sql.radio.sort(cmp);
+            sql.markReordered();
+        } else if (chl != null) {
+            java.util.Comparator<ChlFile.Ch> cmp = (a, b) -> byName(a.name, b.name);
+            chl.tv.sort(cmp);
+            chl.radio.sort(cmp);
+        } else {
+            java.util.Comparator<java.util.Map<String, Object>> cmp = (a, b) -> byName(sdx.name(a), sdx.name(b));
+            sdx.tvPrograms.sort(cmp);
+            sdx.radioPrograms.sort(cmp);
+        }
+    }
+
+    /** Groups channels by satellite, in the order the satellites appear in the file. */
+    public void sortBySatellite() {
+        if (sunplus != null) {
+            sunplus.channels.sort((a, b) -> a.kind != b.kind ? a.kind - b.kind
+                    : Integer.compare(satOf(a), satOf(b)));
+        } else if (sql != null) {
+            java.util.Comparator<SqliteFile.Prog> cmp = (a, b) -> Integer.compare(sql.satelliteIndexOf(a), sql.satelliteIndexOf(b));
+            sql.tv.sort(cmp);
+            sql.radio.sort(cmp);
+            sql.markReordered();
+        } else if (chl != null) {
+            java.util.Comparator<ChlFile.Ch> cmp = (a, b) -> Integer.compare(chl.satelliteOf(a), chl.satelliteOf(b));
+            chl.tv.sort(cmp);
+            chl.radio.sort(cmp);
+        } else {
+            java.util.Comparator<java.util.Map<String, Object>> cmp = (a, b) -> Integer.compare(sdxSat(a), sdxSat(b));
+            sdx.tvPrograms.sort(cmp);
+            sdx.radioPrograms.sort(cmp);
+        }
+    }
+
+    private int satOf(SunplusDk.Channel c) {
+        if (c.transponderIndex >= 0 && c.transponderIndex < sunplus.transponders.size()) {
+            return sunplus.transponders.get(c.transponderIndex).satelliteIndex;
+        }
+        return 9999;
+    }
+
+    private int sdxSat(java.util.Map<String, Object> p) {
+        int tp = Json.num(Json.obj(Json.obj(p, "stProgNo"), "unShort"), "sHi16", -1);
+        for (java.util.Map<String, Object> t : sdx.transponders) {
+            if (Json.num(Json.obj(t, "stFlag"), "TPIndex", -1) == tp) {
+                return Json.num(Json.obj(t, "stFlag"), "SatIndex", -1);
+            }
+        }
+        return 9999;
+    }
+
+    /** Moves a channel to a new position among the channels of its own kind (TV or radio). */
+    public boolean moveTo(int from, int target) {
+        if (from < 0 || target < 0 || from >= channelCount() || target >= channelCount()) return false;
+        if (from == target) return true;
+        int step = target > from ? 1 : -1;
+        boolean any = false;
+        while (from != target) {
+            if (!moveChannel(from, from + step)) break;
+            from += step;
+            any = true;
+        }
+        return any;
+    }
+
+    // ---------------- coverage, beautify, kashida modes ----------------
+
+    private static boolean hasLatin(String s) {
+        if (s == null) return false;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) return true;
+        }
+        return false;
+    }
+
+    /**
+     * How many Latin-named channels the arabizer can turn into Arabic.
+     * Returns {covered, latinLeft, totalChannels}. "covered" counts every channel that gets
+     * an Arabic rendering, including the phonetic guesses the user reviews.
+     */
+    public int[] arabizeCoverage() {
+        int covered = 0, left = 0;
+        List<ChannelView> all = channels();
+        for (ChannelView c : all) {
+            String n = c.getName();
+            if (!hasLatin(n)) continue;
+            Arabizer.Result r = Arabizer.arabize(n);
+            if (r != null && r.arabic != null) covered++; else left++;
+        }
+        return new int[]{covered, left, all.size()};
+    }
+
+    /** What beautify (whitespace, Persian letters, shouting caps) would change. */
+    public List<Change> previewBeautify() {
+        List<Change> out = new ArrayList<>();
+        List<ChannelView> all = channels();
+        for (int i = 0; i < all.size(); i++) {
+            String n = all.get(i).getName();
+            String b = Shape.beautify(n);
+            if (!b.equals(n)) out.add(new Change(i, n, b));
+        }
+        return out;
+    }
+
+    public static final int KASHIDA_REMOVE = 0, KASHIDA_FIXED = 1, KASHIDA_RELATIVE = 2;
+
+    /**
+     * What a kashida pass would change. mode: remove all tatweel, stretch to a fixed length,
+     * or stretch to a multiple of the current length. Our restrained style (few runs, never
+     * after the last letter) still applies, so a fixed length is a target and not a promise.
+     */
+    public List<Change> previewKashida(int mode, int target, double factor) {
+        List<Change> out = new ArrayList<>();
+        List<ChannelView> all = channels();
+        for (int i = 0; i < all.size(); i++) {
+            String n = all.get(i).getName();
+            if (!Tatweel.hasArabic(n)) continue;
+            String plain = Tatweel.strip(n);
+            String res;
+            if (mode == KASHIDA_REMOVE) res = plain;
+            else if (mode == KASHIDA_FIXED) res = Tatweel.stretch(plain, target);
+            else res = Tatweel.stretch(plain, Math.max(plain.length(), (int) Math.round(plain.length() * factor)));
+            if (!res.equals(n)) out.add(new Change(i, n, res));
+        }
+        return out;
     }
 
     public byte[] save() {
