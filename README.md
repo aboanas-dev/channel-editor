@@ -10,10 +10,10 @@ An Android app for editing satellite receiver channel files: Arabizing channel n
 
 | | | |
 |:--:|:--:|:--:|
-| ![Start screen](docs/screenshots/01-start-screen.jpg)<br>**Start screen**<br>Pick a channel file: Sunplus `.bin` / `.db` or GTMedia/GX `.sdx` | ![File loaded](docs/screenshots/02-file-loaded.jpg)<br>**File loaded**<br>895 channels, counts per category, and the editing tools | ![Channel list](docs/screenshots/03-channel-list.jpg)<br>**Channel list**<br>Original English names, with move buttons on every row |
-| ![Tools sheet](docs/screenshots/04-tools-sheet.jpg)<br>**Tools and result**<br>The tools sheet, and "884 channels Arabized" after applying | ![Smart Arabize](docs/screenshots/05-smart-arabize.jpg)<br>**Smart Arabize (phonetic)**<br>232 names guessed from pronunciation; tick the ones to apply | ![Arabized list](docs/screenshots/06-arabized-list.jpg)<br>**After Arabization**<br>Arabic names, HD kept after the name, Arabic category labels |
-| ![Arabized names](docs/screenshots/07-arabized-list-more.jpg)<br>**More Arabized names**<br>e.g. مجـد كيدز تي في HD, كارتون | ![Category order before](docs/screenshots/08-category-order-before.jpg)<br>**Category order**<br>Default order, with ▲ ▼ on every category | ![Category order after](docs/screenshots/09-category-order-after.jpg)<br>**Reordered**<br>News moved to second place; the order is saved on the phone |
-
+| ![Start screen](docs/screenshots/01-home.jpg)<br>**Start screen**<br>The «الإصدار 23» badge, and one button to pick a channel file | ![File summary](docs/screenshots/02-file-summary.jpg)<br>**File summary**<br>762 TV, 133 radio, 45 favourites, 88 encrypted, 1 satellite, 895 channels | ![Editing tools](docs/screenshots/03-tools-1.jpg)<br>**Editing tools**<br>The first part of the tools list |
+| ![Editing tools, full list](docs/screenshots/04-tools-2.jpg)<br>**Editing tools, full list**<br>Every tool in one scroll | ![Before Arabization](docs/screenshots/05-channels-english.jpg)<br>**Before Arabization**<br>Original English names, with move buttons on every row | ![Smart Arabize](docs/screenshots/06-arabic-dialog-658.jpg)<br>**Smart Arabize**<br>658 names selected in the review dialog |
+| ![Smart Arabize, all](docs/screenshots/07-arabic-dialog-884.jpg)<br>**Smart Arabize, all**<br>884 names selected, the whole file | ![After Arabization](docs/screenshots/08-channels-arabic.jpg)<br>**After Arabization**<br>Arabic names, Arabic categories, and the undo bar | ![Edit channel](docs/screenshots/09-edit-channel.jpg)<br>**Edit channel**<br>Name, favourite lists, save and delete |
+| ![Category picker](docs/screenshots/10-category-picker.jpg)<br>**Category picker**<br>Pick the category for a channel | ![File type check](docs/screenshots/11-file-type.jpg)<br>**File type check**<br>895 channels, Normal DK-OTP, 1 satellite, 148 transponders |  |
 ---
 
 ## بالعربي
