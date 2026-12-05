@@ -1,6 +1,6 @@
 {
   "base": "https://raw.githubusercontent.com/aboanas-dev/channel-editor/main/channel-files/",
-  "updated": "2026-12-04",
+  "updated": "2026-12-05",
   "files": [
     {
       "asset": "starters/chmax_alfa_ar_christian.chl",
@@ -441,76 +441,76 @@
       "date": "2026-12-02"
     },
     {
-      "asset": "starters/shoman_daky_ar_christian.bin",
-      "name": "shoman_daky_ar_christian.bin",
+      "asset": "starters/daki_ar_christian.bin",
+      "name": "daki_ar_christian.bin",
       "size": 157408,
-      "sha256": "f10162824ebb08e782d37bf876f1e67d3822d0be1c610ad249e86fe669933842"
+      "sha256": "845e9d7aba709629e4cf633b61f5c98c2541cb9f14f59711e8498b46e0aaf122"
     },
     {
-      "asset": "starters/shoman_daky_ar_islamic.bin",
-      "name": "shoman_daky_ar_islamic.bin",
+      "asset": "starters/daki_ar_islamic.bin",
+      "name": "daki_ar_islamic.bin",
       "size": 145448,
-      "sha256": "e57ed77a269d87def2decda30b6fdbf3d538ed5d6b1272b9cf75a0e94c36b7ae"
+      "sha256": "f80ca1723c221a258639b6fa6936c4976a28aefda4064d13f054080ca1425060"
     },
     {
-      "asset": "starters/shoman_daky_en_christian.bin",
-      "name": "shoman_daky_en_christian.bin",
+      "asset": "starters/daki_en_christian.bin",
+      "name": "daki_en_christian.bin",
       "size": 162948,
-      "sha256": "c1ced4d38175f537ad14276a163b2955b439f3ee22a5df477af5e9590adc2269"
+      "sha256": "0f586f8a35a814cf625e704cff2613285a207d98a8923a9ca5febcbecad22429"
     },
     {
-      "asset": "starters/shoman_daky_en_islamic.bin",
-      "name": "shoman_daky_en_islamic.bin",
+      "asset": "starters/daki_en_islamic.bin",
+      "name": "daki_en_islamic.bin",
       "size": 164380,
-      "sha256": "70164a2977ba844ae6be4f7cf9da969ae620a5ecfa0d4f3180d6fda9b0b47f16"
+      "sha256": "5de27d261d5afd01fe8527ac4c5be90ce67cfa49c9cfccb6987668d917917aa0"
     },
     {
-      "asset": "starters/shoman_hsp_v1_ar_christian.bin",
-      "name": "shoman_hsp_v1_ar_christian.bin",
+      "asset": "starters/hsp_v1_ar_christian.bin",
+      "name": "hsp_v1_ar_christian.bin",
       "size": 147144,
-      "sha256": "939feb440727ada6e1e95da9971eabbfa540e9b7fecb70edb3f07c446863da1c"
+      "sha256": "f0cd389849285e627940c68aa6fb64800569acd476bddb50cd227c222425e2b8"
     },
     {
-      "asset": "starters/shoman_hsp_v1_ar_islamic.bin",
-      "name": "shoman_hsp_v1_ar_islamic.bin",
+      "asset": "starters/hsp_v1_ar_islamic.bin",
+      "name": "hsp_v1_ar_islamic.bin",
       "size": 135704,
-      "sha256": "b7b632619872da87d549a16460b3a56cb78fdf1dc53d42a9e269d7b7de460434"
+      "sha256": "dc3aec24a6867082ca3296da891479a1ff49441ef51727fed27ee0ce47c0d933"
     },
     {
-      "asset": "starters/shoman_hsp_v1_en_christian.bin",
-      "name": "shoman_hsp_v1_en_christian.bin",
+      "asset": "starters/hsp_v1_en_christian.bin",
+      "name": "hsp_v1_en_christian.bin",
       "size": 152448,
-      "sha256": "062ec4d5dd55fcd80968d9c0dcc10cdecbda6d4edcc197d46859774eae812f23"
+      "sha256": "d88857d88c15d68edce66c49c304e29c36df5033227c3f0a6ad3aa7cb45b298e"
     },
     {
-      "asset": "starters/shoman_hsp_v1_en_islamic.bin",
-      "name": "shoman_hsp_v1_en_islamic.bin",
+      "asset": "starters/hsp_v1_en_islamic.bin",
+      "name": "hsp_v1_en_islamic.bin",
       "size": 153808,
-      "sha256": "5541994611d9a3cfca20a3961b7abee235a1d64dff8047f74eb27fc7bf3c84a2"
+      "sha256": "c1fea103ed18a9e23eafeebb7ced76f1a678b34c59abb19abc561a2aa42584db"
     },
     {
-      "asset": "starters/shoman_hsp_v2_ar_christian.bin",
-      "name": "shoman_hsp_v2_ar_christian.bin",
+      "asset": "starters/hsp_v2_ar_christian.bin",
+      "name": "hsp_v2_ar_christian.bin",
       "size": 151664,
-      "sha256": "87e54de647e6b90153013b7feb7dd3f6bf0eb0ceadc42b6930dedb994a507d1c"
+      "sha256": "29cbb678679e3d3c21a799f30b10214f94a36aeff26b5a31f0569b3b13d4a443"
     },
     {
-      "asset": "starters/shoman_hsp_v2_ar_islamic.bin",
-      "name": "shoman_hsp_v2_ar_islamic.bin",
+      "asset": "starters/hsp_v2_ar_islamic.bin",
+      "name": "hsp_v2_ar_islamic.bin",
       "size": 139704,
-      "sha256": "bfa596052025952863cf57266adc93ad5927a9661e719109635b81371522e1b6"
+      "sha256": "0b3e80b8acddf4969d7d49f1f58ad78f1fd232f0d7c11006aa99f60f962b601b"
     },
     {
-      "asset": "starters/shoman_hsp_v2_en_christian.bin",
-      "name": "shoman_hsp_v2_en_christian.bin",
+      "asset": "starters/hsp_v2_en_christian.bin",
+      "name": "hsp_v2_en_christian.bin",
       "size": 157212,
-      "sha256": "5bd4647f72bd6b92a019e24a76d06e2456a3544710899c1619ffae9ce45c3fd6"
+      "sha256": "276b8bb2bc29de92c46999f79c81c18d7372675718c18cb726fd8ee41eeae3f8"
     },
     {
-      "asset": "starters/shoman_hsp_v2_en_islamic.bin",
-      "name": "shoman_hsp_v2_en_islamic.bin",
+      "asset": "starters/hsp_v2_en_islamic.bin",
+      "name": "hsp_v2_en_islamic.bin",
       "size": 158628,
-      "sha256": "fbee631bc4e34f826118b47ebdc0b8fb524cc875263415e9eb0554f8e2b7d392"
+      "sha256": "75a3cbcb7c889f0e42f79daa3a596c02cc6a7e4a89e7f1a1eece24ef16818b82"
     },
     {
       "asset": "starters/twin_0.db",
@@ -829,6 +829,41 @@
       "name": "samsung_1523.zip",
       "size": 134733,
       "sha256": "5b6e328b38fe1ba5341df58a2ceb64bfe66d4797971ec158defeaa83246bcc15"
+    },
+    {
+      "asset": "starters/senator_9900max_ar_islamic_20261201.bin",
+      "name": "سيناتور 9900 Max عربي إسلامي",
+      "size": 159968,
+      "sha256": "aba9a44f994aeae6e6ebfde3e15e3b261b817c6007ad28fc02ce525ad985b137",
+      "date": "2026-12-01"
+    },
+    {
+      "asset": "starters/senator_9900max_ar_christian_20261201.bin",
+      "name": "سيناتور 9900 Max عربي مسيحي",
+      "size": 156844,
+      "sha256": "13e1e8b996de18e26da22863b6634911bc383b7500b7b1fff00e29499caadfde",
+      "date": "2026-12-01"
+    },
+    {
+      "asset": "starters/senator_9900max_en_islamic_20261201.bin",
+      "name": "سيناتور 9900 Max إنجليزي إسلامي",
+      "size": 162048,
+      "sha256": "4c998a63628f6f7375ebcd0ca0bde484e6490978c6075debf3fe0446bf7b197a",
+      "date": "2026-12-01"
+    },
+    {
+      "asset": "starters/senator_9900max_en_christian_20261201.bin",
+      "name": "سيناتور 9900 Max إنجليزي مسيحي",
+      "size": 155000,
+      "sha256": "a75fe16b93732ecd5cf583bf434cef46e50fd35d383e8a8948baa7f6c3ddcf63",
+      "date": "2026-12-01"
+    },
+    {
+      "asset": "starters/royal_888_extra_ar_islamic_20260515.bin",
+      "name": "رويال 888 Extra عربي إسلامي",
+      "size": 131024,
+      "sha256": "56519171e59ca259e097b7d6d954ee349ba3dd40ce0dc32e3395de542bdebacd",
+      "date": "2026-05-15"
     }
   ]
 }
